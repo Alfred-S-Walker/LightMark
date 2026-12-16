@@ -1,0 +1,12 @@
+光印 LightMark · 内置品牌标识
+
+这些标识用于识别照片的设备厂商。各品牌名称与商标归其权利人所有。标识作为本地矢量图随应用提供。
+
+Apple、DJI、FUJIFILM、HONOR、HUAWEI、Insta360、Leica、Nikon、OnePlus、OPPO、Panasonic、Samsung、Sony、vivo 和 Xiaomi 使用 Simple Icons 16.41.0 的 SVG 路径。项目按 CC0-1.0 提供。LightMark 重新设置了视图边界、显示颜色和尺寸。
+https://github.com/simple-icons/simple-icons/tree/16.41.0/icons
+https://github.com/simple-icons/simple-icons/blob/16.41.0/LICENSE.md
+https://github.com/simple-icons/simple-icons/blob/16.41.0/DISCLAIMER.md
+
+Canon 使用 Wikimedia Commons 的 Canon wordmark.svg。Hasselblad 使用 Wikimedia Commons 的 Hasselblad logo.svg。来源页将两幅字标列为 PD-textlogo。LightMark 保留了路径，整理了变换与画布边界。
+https://commons.wikimedia.org/wiki/File:Canon_wordmark.svg
+https://commons.wikimedia.org/wiki/File:Hasselblad_logo.svg
