@@ -46,6 +46,7 @@ function preset(kind: Kind, name: string, en: string, overrides: Partial<Style> 
       order: [...keys],
       show: on(true, true, true, false, false),
       positions: {},
+      sizes: {},
       logo: '',
       logoSize: 100,
       logoOpacity: 100,

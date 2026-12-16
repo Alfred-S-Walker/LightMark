@@ -57,14 +57,14 @@ const sectionTitles = [
   '颜色设置',
   '高级设置',
 ]
-const layerNames: Record<Layer, string> = {
+export const layerNames: Record<Layer, string> = {
   camera: '相机信息',
   params: '拍摄参数',
   logo: '品牌标识',
   signature: '摄影师签名',
   title: '作品文字',
 }
-const labels: Record<Field, string> = {
+export const labels: Record<Field, string> = {
   make: '相机品牌',
   model: '相机型号',
   lens: '镜头型号',
@@ -536,11 +536,20 @@ export function Inspector({
   }
   function locationControl(key: Layer) {
     const p = s.positions[key]
+    const size = s.sizes?.[key]
     const position = (pt?: Point) => {
       const updated = { ...s.positions }
       if (pt) updated[key] = pt
       else delete updated[key]
       onStyle({ positions: updated })
+    }
+    // A corner resize moves the layer as well, so both return to the preset together.
+    function restore() {
+      const positions = { ...s.positions },
+        sizes = { ...s.sizes }
+      delete positions[key]
+      delete sizes[key]
+      onStyle({ positions, sizes })
     }
     return (
       <div className="lmi-position">
@@ -564,10 +573,10 @@ export function Inspector({
         </div>
         <div>
           <span>九宫格定位</span>
-          <small>可在画布中拖动</small>
-          <button type="button" disabled={!p} onClick={() => position()}>
+          <small>可拖动，四角等比缩放</small>
+          <button type="button" disabled={!p && size === undefined} onClick={restore}>
             <RotateCcw size={13} />
-            恢复默认位置
+            恢复默认位置和大小
           </button>
         </div>
       </div>
@@ -1048,11 +1057,11 @@ export function Inspector({
             <button
               type="button"
               className="lmi-restore"
-              disabled={!Object.keys(s.positions).length}
-              onClick={() => onStyle({ positions: {} })}
+              disabled={!Object.keys(s.positions).length && !Object.keys(s.sizes ?? {}).length}
+              onClick={() => onStyle({ positions: {}, sizes: {} })}
             >
               <RotateCcw size={14} />
-              恢复所有元素位置
+              恢复所有元素位置和大小
             </button>
           </>
         )

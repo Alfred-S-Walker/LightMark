@@ -30,6 +30,7 @@ export type EditKey =
 export type EditTarget = Point & { w: number; h: number; key: EditKey }
 export type Hit = Point & { w: number; h: number; layer: Layer; targets?: EditTarget[] } // fractional size
 export type EditRequest = { key: EditKey; group: number }
+export type Sel = { layer: Layer; key?: EditKey } // element picked on the stage, Esc hides it
 export function editGroup(key: EditKey) {
   if (key === 'logo') return 4
   if (key === 'make' || key === 'model' || key === 'lens') return 2
@@ -58,6 +59,7 @@ export type Style = {
   order: Field[]
   show: Record<Layer, boolean>
   positions: Partial<Record<Layer, Point>>
+  sizes?: Partial<Record<Layer, number>> // Per-layer % of the base size, set by dragging a corner. Absent means 100.
   logo: string
   brandId?: string // Empty or absent means the brand is resolved per photo.
   logoSize: number

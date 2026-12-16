@@ -1304,3 +1304,56 @@ svg.lucide {
   border-radius: 2px;
   background: #c8aa7a18;
 }
+.field-sel {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  outline: 1px solid #e0be7e;
+  outline-offset: 2px;
+  border-radius: 2px;
+  background: #c8aa7a33;
+}
+.field-frame {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  outline: 1px solid #bc975c;
+  outline-offset: 2px;
+  border-radius: 2px;
+  background: #c8aa7a18;
+}
+.field-frame i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: auto;
+}
+.field-frame i::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1.5px solid #e0be7e;
+  border-radius: 2px;
+  background: #141414;
+}
+.field-frame i:hover::after,
+.field-frame i:active::after {
+  background: #e0be7e;
+}
+.field-frame i[data-corner='nw'],
+.field-frame i[data-corner='se'] {
+  cursor: nwse-resize;
+}
+.field-frame i[data-corner='ne'],
+.field-frame i[data-corner='sw'] {
+  cursor: nesw-resize;
+}
+@media (pointer: coarse) {
+  .field-frame i {
+    width: 30px;
+    height: 30px;
+  }
+  .field-frame i::after {
+    inset: 10px;
+  }
+}

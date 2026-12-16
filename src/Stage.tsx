@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { PointerEvent as PE } from 'react'
 import { Minus, Plus, Maximize, Minimize, ChevronDown, Scan, ImagePlus, Check, Scaling } from 'lucide-react'
 import { render, dimensions, sourceOffset } from './render'
 import { decodePhoto } from './media'
-import type { Photo, Hit, Style, Point, OutputSize, EditKey, EditTarget } from './types'
+import type { Photo, Hit, Style, Point, OutputSize, EditKey, EditTarget, Sel } from './types'
 
 export function Print({ photo, size, edge = 460 }: { photo: Photo; size?: OutputSize; edge?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -32,6 +32,29 @@ export function Print({ photo, size, edge = 460 }: { photo: Photo; size?: Output
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
+type SelRect = { x: number; y: number; w: number; h: number } // center and size as fractions of the canvas
+const rect = ({ x, y, w, h }: Point & { w: number; h: number }): SelRect => ({ x, y, w, h })
+// Corner handles scale a layer uniformly around the opposite corner.
+const corners = ['nw', 'ne', 'se', 'sw'] as const
+type Corner = (typeof corners)[number]
+const cursors: Record<Corner, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' }
+const sizeRange = [20, 400] as const
+const boxStyle = (r: SelRect) => ({
+  left: (r.x - r.w / 2) * 100 + '%',
+  top: (r.y - r.h / 2) * 100 + '%',
+  width: r.w * 100 + '%',
+  height: r.h * 100 + '%',
+})
+// 2px matches the frame's outline offset, so each handle centers on an outline corner.
+const handles: Record<Corner, CSSProperties> = {
+  nw: { left: -2, top: -2, transform: 'translate(-50%, -50%)' },
+  ne: { right: -2, top: -2, transform: 'translate(50%, -50%)' },
+  se: { right: -2, bottom: -2, transform: 'translate(50%, 50%)' },
+  sw: { left: -2, bottom: -2, transform: 'translate(-50%, 50%)' },
+}
+const handle = (e: { target: EventTarget | null }) =>
+  (e.target as Element).closest<HTMLElement>('[data-corner]')?.dataset.corner as Corner | undefined
+type HitResult = { layer: Hit; target?: EditTarget } // the layer under a pointer and its closest word
 type Props = {
   photo: Photo
   compare: boolean
@@ -42,8 +65,10 @@ type Props = {
   mobile: boolean
   onSwipe: (d: number) => void
   onEdit: (key: EditKey) => void
+  sel?: Sel
+  onPick: (sel?: Sel) => void
 }
-export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onSwipe, onEdit }: Props) {
+export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onSwipe, onEdit, sel, onPick }: Props) {
   const area = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     detail = useRef<HTMLCanvasElement>(null)
@@ -52,9 +77,14 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
     [pan, setPan] = useState({ x: 0, y: 0 })
   const [menu, setMenu] = useState(false),
     [moving, setMoving] = useState(''),
-    [snap, setSnap] = useState({ x: false, y: false })
+    [snap, setSnap] = useState({ x: false, y: false }),
+    [resize, setResize] = useState<Corner>()
   const [fine, setFine] = useState<Awaited<ReturnType<typeof decodePhoto>>>()
   const [hover, setHover] = useState<EditTarget>()
+  // The picked field or layer, and the whole layer that the handles resize.
+  const [selBox, setSelBox] = useState<{ target?: SelRect; frame?: SelRect }>({})
+  const selRef = useRef<Sel | undefined>(undefined)
+  selRef.current = sel
   const pendingTap = useRef<EditKey | undefined>(undefined)
   const hits = useRef<Hit[]>([]),
     points = useRef(new Map<number, Point>()),
@@ -63,11 +93,15 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
       y: 0,
       pan,
       hit: undefined as Hit | undefined,
+      under: undefined as HitResult | undefined,
       target: undefined as EditTarget | undefined,
       moved: false,
       at: 0,
       pinch: 0,
       zoom: 1,
+      corner: undefined as Corner | undefined,
+      size: 100,
+      box: undefined as undefined | Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
     })
   const composed = dimensions(photo)
   const size = compare ? { width: photo.width, height: photo.height } : composed
@@ -137,6 +171,13 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
         c.width = temp.width
         c.height = temp.height
         c.getContext('2d')!.drawImage(temp, 0, 0)
+        // The selection follows the element across renders and drags.
+        const pick = selRef.current
+        if (pick) {
+          const zone = zones.find((z) => z.layer === pick.layer)
+          const target = zone?.targets?.find((t) => t.key === pick.key)
+          setSelBox({ frame: zone && rect(zone), target: target && rect(target) })
+        }
       } catch (e) {
         if (alive) notify(e instanceof Error ? e.message : '预览渲染失败')
       } finally {
@@ -244,7 +285,7 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
     const padding = e.pointerType === 'touch' ? 10 : 5
     // Compare distances in screen pixels, keeping the individual values on a
     // shared line clickable even in a narrow portrait preview.
-    let result: { layer: Hit; target?: EditTarget } | undefined
+    let result: HitResult | undefined
     let best = padding + 0.01
     const gap = (t: { x: number; y: number; w: number; h: number }) =>
       Math.hypot(
@@ -276,18 +317,39 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
     const pt = { x: e.clientX, y: e.clientY }
     points.current.set(e.pointerId, pt)
     const ps = [...points.current.values()],
-      h = ps.length === 1 ? hit(e) : undefined
+      pick = selRef.current,
+      under = ps.length === 1 ? hit(e) : undefined
+    // A corner handle resizes the selected layer. A tap still reaches the word beneath it.
+    const corner = ps.length === 1 && pick ? handle(e) : undefined
+    const zone = pick && corner ? hits.current.find((z) => z.layer === pick.layer) : undefined
+    const h = zone ?? under?.layer
+    const r = zone ? canvas.current!.getBoundingClientRect() : undefined
     start.current = {
       ...pt,
       at: performance.now(),
       pan,
-      hit: h?.layer,
-      target: h?.target,
+      hit: h,
+      under,
+      target: under?.target,
       moved: ps.length > 1,
       pinch: ps.length > 1 ? Math.max(1, distance(ps[0], ps[1])) : 0,
       zoom: factor,
+      corner: zone && corner,
+      size: h ? (photo.style.sizes?.[h.layer] ?? 100) : 100,
+      box: r && { left: r.left, top: r.top, width: r.width, height: r.height },
     }
-    setMoving(h?.layer.layer || 'pan')
+    setMoving(h?.layer || 'pan')
+    setResize(zone && corner)
+    // Pressing on a watermark element selects it; an empty press clears the selection.
+    // A pressed handle leaves the selection alone until the gesture is known.
+    if (zone) return
+    if (under) {
+      onPick({ layer: under.layer.layer, key: under.target?.key })
+      setSelBox({ frame: rect(under.layer), target: under.target && rect(under.target) })
+    } else {
+      onPick(undefined)
+      setSelBox({})
+    }
   }
   function move(e: PE<HTMLDivElement>) {
     if (!points.current.has(e.pointerId)) {
@@ -308,7 +370,28 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
     }
     if (a.pinch || (!a.moved && Math.hypot(dx, dy) < threshold(e))) return
     a.moved = true
-    if (h) {
+    if (a.corner && h && a.box) {
+      // The opposite corner stays fixed. The layer scales with the pointer's distance from it.
+      const west = a.corner === 'nw' || a.corner === 'sw'
+      const north = a.corner === 'nw' || a.corner === 'ne'
+      const { width: bw, height: bh } = a.box
+      const ax = (h.x + (west ? h.w / 2 : -h.w / 2)) * bw
+      const ay = (h.y + (north ? h.h / 2 : -h.h / 2)) * bh
+      const sx = a.x - a.box.left - ax
+      const sy = a.y - a.box.top - ay
+      const k = Math.hypot(sx + dx, sy + dy) / Math.max(1, Math.hypot(sx, sy))
+      const size = clamp(a.size * k, sizeRange[0], sizeRange[1])
+      const f = size / a.size
+      const ox = ax / bw
+      const oy = ay / bh
+      patch(
+        {
+          sizes: { ...photo.style.sizes, [h.layer]: size },
+          positions: { ...photo.style.positions, [h.layer]: { x: ox + f * (h.x - ox), y: oy + f * (h.y - oy) } },
+        },
+        'resize' + a.at,
+      )
+    } else if (h) {
       let x = h.x + dx / width,
         y = h.y + dy / height
       const sx = photo.style.snap && Math.abs(x - 0.5) * width < 8,
@@ -325,17 +408,16 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
       dx = e.clientX - a.x,
       dy = e.clientY - a.y
     if (!points.current.size) {
-      if (
-        !compare &&
-        !a.moved &&
-        !a.pinch &&
-        a.target &&
-        e.type === 'pointerup' &&
-        Math.hypot(dx, dy) < threshold(e)
-      ) {
+      const tap = !a.moved && !a.pinch && e.type === 'pointerup' && Math.hypot(dx, dy) < threshold(e)
+      if (tap && !compare && a.target) {
         // A touch browser synthesizes a click after pointerup. Opening the
         // mobile sheet earlier would send that click to the newly moved controls.
         pendingTap.current = a.target.key
+        // A tap on a corner handle selects the word beneath it like any other tap.
+        if (a.corner && a.under) {
+          onPick({ layer: a.under.layer.layer, key: a.target.key })
+          setSelBox({ frame: rect(a.under.layer), target: rect(a.target) })
+        }
       }
       if (
         mobile &&
@@ -348,6 +430,7 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
       )
         onSwipe(dx < 0 ? 1 : -1)
       setMoving('')
+      setResize(undefined)
       setSnap({ x: false, y: false })
     }
   }
@@ -369,7 +452,7 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
         onPointerMove={move}
         onPointerUp={release}
         onPointerCancel={release}
-        style={{ cursor: moving ? 'grabbing' : 'grab' }}
+        style={{ cursor: resize ? cursors[resize] : moving ? 'grabbing' : 'grab' }}
       >
         <div
           className="artwork"
@@ -378,17 +461,27 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
           <canvas ref={canvas} aria-label="照片实时预览" />
           {fine && needsFine && <canvas ref={detail} aria-hidden="true" className="detail-tile" />}
           {hover && !compare && !moving && (
+            <span aria-hidden="true" className="field-hint" data-watermark-key={hover.key} style={boxStyle(hover)} />
+          )}
+          {sel && selBox.target && !compare && (!moving || resize) && (
             <span
               aria-hidden="true"
-              className="field-hint"
-              data-watermark-key={hover.key}
-              style={{
-                left: (hover.x - hover.w / 2) * 100 + '%',
-                top: (hover.y - hover.h / 2) * 100 + '%',
-                width: hover.w * 100 + '%',
-                height: hover.h * 100 + '%',
-              }}
+              className="field-sel"
+              data-watermark-key={sel.key}
+              style={boxStyle(selBox.target)}
             />
+          )}
+          {sel && selBox.frame && !compare && (!moving || resize) && (
+            <span
+              aria-hidden="true"
+              className="field-frame"
+              data-watermark-layer={sel.layer}
+              style={boxStyle(selBox.frame)}
+            >
+              {corners.map((corner) => (
+                <i key={corner} data-corner={corner} style={handles[corner]} />
+              ))}
+            </span>
           )}
           {!compare && photo.style.guides && <div className="gridlines" />}
           {snap.x && <i className="snapx" />}

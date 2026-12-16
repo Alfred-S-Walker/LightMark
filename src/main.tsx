@@ -23,7 +23,7 @@ import {
   Check,
 } from 'lucide-react'
 import './style.css'
-import { Inspector } from './Inspector'
+import { Inspector, labels, layerNames } from './Inspector'
 import { Stage, Empty } from './Stage'
 import { Strip, Library } from './Library'
 import { Batch, Save, ExportDialog, Dialog, Confirm, defaultOptions } from './Dialogs'
@@ -32,13 +32,16 @@ import { importPhoto } from './media'
 import { presets } from './presets'
 import {
   editGroup,
+  keys,
   type EditKey,
   type EditRequest,
+  type Field,
   type Photo,
   type Meta,
   type Style,
   type Preset,
   type ExportOptions,
+  type Sel,
 } from './types'
 
 type Settings = {
@@ -128,6 +131,7 @@ function App() {
   const [status, progress] = useState({ done: 0, total: 0, errors: [] as string[] })
   const [chosen, mark] = useState<Record<string, string>>({})
   const [editRequest, requestEdit] = useState<EditRequest>()
+  const [selEl, setSelEl] = useState<Sel>()
   function editWatermark(key: EditKey) {
     const targetGroup = editGroup(key)
     maximize(false)
@@ -209,6 +213,7 @@ function App() {
     selectIds([pid])
     dropdown(false)
     preview(false)
+    setSelEl(undefined)
   }
   function select(pid: string, add = false, range = false) {
     if (range) {
@@ -242,7 +247,7 @@ function App() {
       groupable &&
       last?.key === key &&
       last.focus === current &&
-      (key.startsWith('drag') || at - last.at < 550)
+      (key.startsWith('drag') || key.startsWith('resize') || at - last.at < 550)
     ) {
       last.after = next
       last.afterIds = afterIds
@@ -272,6 +277,17 @@ function App() {
       photos.map((p) => (p === photo ? { ...p, meta: { ...p.meta, ...data } } : p)),
       'meta:' + Object.keys(data).join(),
     )
+  }
+  // Esc on a picked watermark element hides it, the same as its eye toggle.
+  function dismiss() {
+    if (!selEl || !photo) return
+    const { layer, key } = selEl
+    const field = !!key && (keys as readonly string[]).includes(key)
+    if (field) edit({ visible: photo.style.visible.filter((f) => f !== key) }, 'style:visible')
+    else edit({ show: { ...photo.style.show, [layer]: false } }, 'style:show')
+    setSelEl(undefined)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    notify('已隐藏「' + (field && key ? labels[key as Field] : layerNames[layer]) + '」，Ctrl+Z 可恢复')
   }
   function history(back: boolean) {
     const from = back ? undoStack.current : redoStack.current,
@@ -427,15 +443,15 @@ function App() {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (
-        modal ||
-        !photo ||
-        document.querySelector('dialog[open]') ||
-        /INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement)?.tagName)
-      )
+      if (modal || !photo || document.querySelector('dialog[open]')) return
+      const k = e.key.toLowerCase()
+      // A picked watermark element is deleted first, even from a focused field.
+      if (k === 'escape' && selEl) {
+        dismiss()
         return
-      const mod = e.ctrlKey || e.metaKey,
-        k = e.key.toLowerCase()
+      }
+      if (/INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement)?.tagName)) return
+      const mod = e.ctrlKey || e.metaKey
       if (mod && ['z', 'y', 'a', 's', 'o', 'e'].includes(k)) {
         e.preventDefault()
         if (k === 'z' || k === 'y') history(k === 'z' && !e.shiftKey)
@@ -698,6 +714,8 @@ function App() {
               notify={notify}
               mobile={mobile}
               onSwipe={swipe}
+              sel={selEl}
+              onPick={setSelEl}
             />
             {!mobile && strip}
             {mobile && group >= 0 && (
@@ -845,7 +863,7 @@ function App() {
             </p>
             {!mobile && (
               <p className="note">
-                按住空格查看原图，按 F 全屏。用方向键切换照片，拖动水印可调整位置。按 Ctrl 或 Shift 多选照片。
+                按住空格查看原图，按 F 全屏。用方向键切换照片，拖动水印可调整位置，拖动四角可等比缩放。点按水印文字选中，按 Esc 隐藏。按 Ctrl 或 Shift 多选照片。
               </p>
             )}
             <footer>

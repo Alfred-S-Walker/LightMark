@@ -380,14 +380,16 @@ export async function render(
   function block(layer: Layer, lines: Line[], place: Slot, opacity = alpha): Rect | undefined {
     if (!ctx || !s.show[layer] || opacity <= 0) return
     const pin = s.positions[layer]
+    const grown = (s.sizes?.[layer] ?? 100) / 100
     const align = layer === 'logo' || s.align === 'auto' ? place.align : s.align
     const isText = layer !== 'logo'
-    const maxWidth = Math.min(W * 0.985, place.width)
-    const maxHeight = Math.min(H * 0.985, place.height ?? H)
+    // A resized layer keeps the slot's fit limits, scaled with it, so clamped rows scale too.
+    const maxWidth = Math.min(W * 0.985, place.width * grown)
+    const maxHeight = Math.min(H * 0.985, (place.height ?? H) * grown)
     const rows = lines
       .filter((line) => line.img || line.text.trim())
       .map((line) => {
-        const wanted = line.size * scale * (isText && !line.img ? sizeScale : 1)
+        const wanted = line.size * scale * grown * (isText && !line.img ? sizeScale : 1)
         if (line.img) {
           const aspect = line.img.naturalWidth / line.img.naturalHeight
           const high = Math.min(wanted, maxWidth / aspect)
