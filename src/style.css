@@ -286,7 +286,6 @@ svg.lucide {
   gap: 7px;
   padding: 0 7px;
   font-size: 13px;
-  touch-action: none;
 }
 .compare:active {
   background: var(--control);
@@ -567,8 +566,6 @@ svg.lucide {
   inset: 0;
   z-index: 35;
   height: 100dvh;
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
   background: var(--bg);
 }
 .viewport {
@@ -579,7 +576,6 @@ svg.lucide {
   overflow: hidden;
   align-items: center;
   justify-content: center;
-  touch-action: none;
   padding-top: 16px;
 }
 .artwork {
@@ -1029,263 +1025,6 @@ svg.lucide {
     padding-top: 10px;
   }
 }
-@media (max-width: 900px), (max-height: 540px) and (pointer: coarse) {
-  :root {
-    --head: calc(55px + env(safe-area-inset-top));
-  }
-  .top {
-    padding: env(safe-area-inset-top) max(env(safe-area-inset-right), 12px) 0 max(env(safe-area-inset-left), 9px);
-    gap: 4px;
-  }
-  .top .icon {
-    width: 34px;
-    height: 38px;
-  }
-  .top .filetools {
-    gap: 1px;
-  }
-  .top svg.lucide:not(.lucide-chevron-down) {
-    width: 19px;
-    height: 19px;
-  }
-  .top .gold {
-    height: 34px;
-    padding: 0 13px;
-    font-size: 13px;
-  }
-  .top .compare span {
-    display: none;
-  }
-  .top-actions {
-    gap: 4px;
-  }
-  .workspace {
-    display: flex;
-    flex-direction: column;
-  }
-  .middle {
-    flex: 1;
-    width: 100%;
-  }
-  .phone-file {
-    display: flex;
-    gap: 7px;
-    align-items: center;
-    justify-content: center;
-    padding-top: 9px;
-    height: 32px;
-    flex: none;
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .phone-file span {
-    max-width: 67vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .phone-file em {
-    font-style: normal;
-    color: var(--accent);
-  }
-  .sheet-0 .p-caption .popup {
-    position: fixed;
-    bottom: calc(65px + env(safe-area-inset-bottom));
-    left: 20px;
-    right: 20px;
-    max-height: 60dvh;
-  }
-  .sheet-0 .p-caption .popup button {
-    height: 42px;
-  }
-  .tools {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    flex: none;
-    padding: 4px max(env(safe-area-inset-right), 8px) max(env(safe-area-inset-bottom), 6px)
-      max(env(safe-area-inset-left), 8px);
-    border-top: 1px solid var(--line);
-    background: var(--deep);
-    scrollbar-width: none;
-    justify-content: safe center;
-  }
-  .tools button {
-    height: 57px;
-    min-width: 52px;
-    flex: 1;
-    gap: 5px;
-    flex-direction: column;
-    font-size: 12px;
-    color: var(--sub);
-  }
-  .sheet {
-    height: min(39dvh, 335px);
-    min-height: 0;
-    flex: none;
-    overflow: hidden;
-    border-top: 1px solid var(--line);
-    animation: enter 0.2s ease;
-  }
-  .sheet-0,
-  .sheet-10 {
-    height: auto;
-  }
-  .sheet-10 {
-    overflow: visible;
-  }
-  .sheet-0 .library {
-    border: none;
-    height: auto;
-  }
-  .sheet-0 .libheading {
-    height: 40px;
-    padding-left: 15px;
-  }
-  .sheet-0 .tabs {
-    padding: 0 20px;
-    gap: 25px;
-    justify-content: flex-start;
-  }
-  .sheet-0 .tabs button {
-    height: 30px;
-    padding: 0 0 5px;
-  }
-  .sheet-0 .presets {
-    display: flex;
-    padding: 12px 14px 6px;
-    gap: 13px;
-    flex: 0 0 auto;
-  }
-  .sheet-0 .preset {
-    width: 125px;
-    flex: none;
-  }
-  .sheet-0 .p-name small {
-    display: none;
-  }
-  .sheet-0 .sample canvas {
-    max-height: 95px;
-  }
-  .sheet-0 .p-caption .icon {
-    width: 29px;
-    height: 29px;
-  }
-  .sheet-0 .noitems {
-    width: 100%;
-    min-height: 105px;
-    padding: 10px 0;
-  }
-  .sheet-0 .popup {
-    min-width: 108px;
-  }
-  .sheet-0 .popup button {
-    height: 28px;
-    font-size: 12px;
-  }
-  .zoomrow {
-    height: 44px;
-  }
-  .zoomrow button {
-    height: 34px;
-  }
-  .zoomrow .dimensions {
-    font-size: 11px;
-    left: 12px;
-  }
-  .zoomrow .fit span,
-  .zoomrow .actual {
-    display: none;
-  }
-  .zoomrow .fullbtn {
-    right: 11px;
-  }
-  .zoomgroup {
-    gap: 0;
-  }
-  .viewport {
-    padding-top: 6px;
-  }
-  .strip {
-    padding: 0 11px 11px;
-  }
-  .stripbar {
-    height: 43px;
-    gap: 1px;
-  }
-  .stripbar button {
-    padding: 0 5px;
-    gap: 5px;
-  }
-  .stripbar .vline {
-    margin: 0 2px;
-  }
-  .stripbar .sel-count {
-    display: none;
-  }
-  .stripbar .strip-heading {
-    font-size: 13px;
-  }
-  .shot,
-  .addshot {
-    width: 82px;
-  }
-  .shot .tick {
-    opacity: 1;
-    height: 19px;
-    width: 19px;
-  }
-  .film {
-    gap: 11px;
-  }
-  .toast {
-    bottom: auto;
-    top: calc(var(--head) + 8px);
-    font-size: 12px;
-  }
-}
-@media (max-width: 365px) {
-  .zoomrow .dimensions,
-  .strip-heading > svg:first-child {
-    display: none;
-  }
-  .top .icon {
-    width: 30px;
-  }
-  .top .gold {
-    padding: 0 9px;
-  }
-  .top .vline {
-    margin: 0 2px;
-  }
-}
-@media (max-height: 540px) and (pointer: coarse) {
-  .tools button {
-    height: 39px;
-    flex-direction: row;
-  }
-  .sheet {
-    height: 38dvh;
-  }
-  .sheet-0,
-  .sheet-10 {
-    height: 120px;
-    overflow: auto;
-  }
-  .sheet-0 .libheading,
-  .phone-file {
-    display: none;
-  }
-  .sheet-0 .sample canvas {
-    max-height: 62px;
-  }
-  .sheet-0 .presets {
-    padding: 5px 10px;
-  }
-  .zoomrow {
-    height: 34px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1347,13 +1086,4 @@ svg.lucide {
 .field-frame i[data-corner='ne'],
 .field-frame i[data-corner='sw'] {
   cursor: nesw-resize;
-}
-@media (pointer: coarse) {
-  .field-frame i {
-    width: 30px;
-    height: 30px;
-  }
-  .field-frame i::after {
-    inset: 10px;
-  }
 }

@@ -40,8 +40,6 @@ type Props = {
   onMeta: (patch: Partial<Meta>) => void
   onReset: () => void
   notify: (message: string) => void
-  mobileGroup?: number
-  onClose?: () => void
   assets: string[]
   onAssets: (urls: string[]) => void
 }
@@ -107,7 +105,6 @@ const marginsByFrame: Record<Frame, number[]> = {
 }
 const marginNames = { top: '上边距', bottom: '下边距', left: '左边距', right: '右边距' }
 const positions = ['左上', '顶部居中', '右上', '左侧居中', '居中', '右侧居中', '左下', '底部居中', '右下']
-const groups: Record<number, number[]> = { 1: [1, 9], 2: [2, 3], 3: [2, 3], 5: [5, 6], 6: [5, 6], 9: [1, 9] }
 function luminance(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = parseInt(hex.slice(i, i + 2), 16) / 255
@@ -425,41 +422,27 @@ export function Inspector({
   onMeta,
   onReset,
   notify,
-  mobileGroup,
-  onClose,
   assets,
   onAssets,
 }: Props) {
   const s = photo.style
   const brand = resolveBrand(photo)
-  const mobile = mobileGroup !== undefined
   const [open, setOpen] = useState<number[]>([1])
-  const [active, setActive] = useState(mobileGroup ?? 1)
   const [layer, setLayer] = useState<Layer>('camera')
   const [pad, setPad] = useState(false)
   const [moving, setMoving] = useState<Field | null>(null)
   const [reorder, setReorder] = useState<number | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
-  const switches = groups[mobileGroup ?? 0] ?? [mobileGroup ?? 1]
-  const current = switches.includes(active) ? active : (mobileGroup ?? 1)
   const currentId = useRef(photo.id)
   currentId.current = photo.id
-  useLayoutEffect(() => {
-    if (mobileGroup) setActive(mobileGroup)
-    setReorder(null)
-  }, [mobileGroup])
-  useLayoutEffect(() => {
-    if (scroll.current && mobile) scroll.current.scrollTop = 0
-  }, [current, mobile])
   useLayoutEffect(() => {
     if (!request) return
     const { key, group } = request
     if (reorder !== null) setReorder(null)
-    if (mobile && current !== group) setActive(group)
-    if (!mobile && !open.includes(group)) setOpen([...open, group])
+    if (!open.includes(group)) setOpen([...open, group])
     const id = key === 'logo' ? 'lm-logo-select' : (key in labels ? 'lm-meta-' : 'lm-style-') + key
     const field = scroll.current?.querySelector<HTMLElement>('#' + id)
-    if (!field || (mobile && current !== group)) return
+    if (!field) return
     field.focus({ preventScroll: true })
     const view = scroll.current!
     const bounds = view.getBoundingClientRect(),
@@ -467,7 +450,7 @@ export function Inspector({
     if (row.top < bounds.top + 8 || row.bottom > bounds.bottom - 8)
       view.scrollTop += (row.top + row.bottom - bounds.top - bounds.bottom) / 2
     onNavigated()
-  }, [request, current, open, reorder, mobile, onNavigated])
+  }, [request, open, reorder, onNavigated])
 
   function expand(n: number) {
     if (open.includes(n)) return setOpen(open.filter((i) => i !== n))
@@ -1068,49 +1051,29 @@ export function Inspector({
     }
   }
   return (
-    <div className={'lm-inspector' + (mobile ? ' lmi-mobile' : '')}>
+    <div className="lm-inspector">
       <div className="lmi-head">
         <SlidersHorizontal size={17} strokeWidth={1.8} />
-        <strong>{mobile ? sectionTitles[current - 1] : '水印设置'}</strong>
+        <strong>水印设置</strong>
         <IconButton label="重置水印设置" onClick={onReset}>
           <RotateCcw size={16} />
         </IconButton>
-        {mobile && onClose && (
-          <IconButton label="收起设置" onClick={onClose}>
-            <X size={19} />
-          </IconButton>
-        )}
       </div>
-      {mobile && switches.length > 1 && (
-        <div className="lmi-tabs">
-          {switches.map((n) => (
-            <button type="button" key={n} aria-pressed={current === n} onClick={() => setActive(n)}>
-              {sectionTitles[n - 1]}
-            </button>
-          ))}
-        </div>
-      )}
       <div className="lmi-scroll" ref={scroll}>
-        {mobile ? (
-          <div className="lmi-list" key={current}>
-            {contents(current)}
-          </div>
-        ) : (
-          sectionTitles.map((name, i) => {
-            const n = i + 1,
-              shown = open.includes(n)
-            return (
-              <section key={name} data-group={n} className="lmi-group">
-                <button type="button" className="lmi-title" aria-expanded={shown} onClick={() => expand(n)}>
-                  <span>{String(n).padStart(2, '0')}</span>
-                  {name}
-                  <ChevronDown size={16} />
-                </button>
-                {shown && <div className="lmi-list">{contents(n)}</div>}
-              </section>
-            )
-          })
-        )}
+        {sectionTitles.map((name, i) => {
+          const n = i + 1,
+            shown = open.includes(n)
+          return (
+            <section key={name} data-group={n} className="lmi-group">
+              <button type="button" className="lmi-title" aria-expanded={shown} onClick={() => expand(n)}>
+                <span>{String(n).padStart(2, '0')}</span>
+                {name}
+                <ChevronDown size={16} />
+              </button>
+              {shown && <div className="lmi-list">{contents(n)}</div>}
+            </section>
+          )
+        })}
       </div>
       {pad && <SignaturePad close={() => setPad(false)} save={(url) => useImage('signatureImage', url)} />}
     </div>

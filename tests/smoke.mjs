@@ -55,11 +55,9 @@ after(async () => {
   await browser?.close()
 })
 
-async function openApp(t, mobile = false) {
+async function openApp(t) {
   const context = await browser.newContext({
-    viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 960 },
-    isMobile: mobile,
-    hasTouch: mobile,
+    viewport: { width: 1440, height: 960 },
     deviceScaleFactor: 1,
     acceptDownloads: true,
     locale: 'zh-CN',
@@ -272,63 +270,6 @@ test('drag and drop, unsupported file, ordering, selection and removal', async (
   await button(dialog, '移除').click()
   assert.equal(await strip.locator('.thumb').count(), 1)
   assert.equal(await strip.locator('.thumb').getAttribute('title'), 'Blue.jpg')
-})
-
-test('phone toolbar, touch swipe, pinch, metadata editing and a real single-file download', async (t) => {
-  const p = await openApp(t, true)
-  const dialog = p.locator(modal),
-    tools = p.locator('.tools')
-  await importFiles(p, [files[0]])
-  if (await p.locator('.sheet-0').isVisible()) await title(p, '关闭模板').click()
-  const cdp = await p.context().newCDPSession(p)
-  const touch = (type, points) =>
-    cdp.send('Input.dispatchTouchEvent', {
-      type,
-      touchPoints: points.map(([x, y], id) => ({ x, y, id })),
-    })
-  const bounds = await p.locator(preview).boundingBox()
-  const x = bounds.x + bounds.width / 2,
-    y = bounds.y + bounds.height / 2
-  await touch('touchStart', [[x + 60, y]])
-  await touch('touchMove', [[x - 60, y]])
-  await touch('touchEnd', [])
-  // Chromium can suppress a synthesized tap immediately after a fast swipe.
-  // Wait for the rendered black footer and use a regular click for this action.
-  await p.waitForFunction((sel) => {
-    const c = document.querySelector(sel)
-    const pixel = c.getContext('2d').getImageData(1, c.height - 2, 1, 1).data
-    return pixel[3] === 255 && pixel[0] === 0
-  }, preview)
-  if (!(await p.locator('.sheet-0').isVisible())) await button(tools, '模板').click()
-  await p.locator('.library .chosen .sample[title="应用经典黑框"]').waitFor()
-  await title(p, '关闭模板').tap()
-  const before = parseInt(await p.locator('.zoomvalue').textContent())
-  await touch('touchStart', [
-    [x - 50, y],
-    [x + 50, y],
-  ])
-  await touch('touchMove', [
-    [x - 95, y],
-    [x + 95, y],
-  ])
-  await touch('touchEnd', [])
-  await p.waitForFunction((v) => parseInt(document.querySelector('.zoomvalue').textContent) > v, before)
-  await button(tools, '参数').click()
-  await p.locator('#lm-meta-iso').fill('800')
-  await title(p, '收起设置').tap()
-  await button(tools, '参数').tap()
-  assert.equal(await p.locator('#lm-meta-iso').inputValue(), '800')
-  await title(p, '收起设置').tap()
-  await p.locator('header .export-btn').tap()
-  await button(dialog, 'WebP').tap()
-  await field(dialog, '输出尺寸').selectOption('custom')
-  await field(dialog, '宽度').fill('540')
-  await field(dialog, '高度').fill('720')
-  const { buffer, name } = await downloadFile(p, 1)
-  assert.equal(name, 'Blue_LightMark.webp')
-  const image = await sharp(buffer).metadata()
-  assert.deepEqual([image.format, image.width, image.height], ['webp', 540, 720])
-  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 })
 
 test('all presets, zoom, uploaded logo storage, drawn signature and draggable layers', async (t) => {

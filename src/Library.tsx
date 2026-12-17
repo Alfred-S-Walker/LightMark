@@ -18,7 +18,6 @@ import {
   CheckSquare2,
   Square,
   BookmarkPlus,
-  X,
   PanelsTopLeft,
 } from 'lucide-react'
 import { Print } from './Stage'
@@ -33,11 +32,9 @@ type LibraryProps = {
   active: string
   favorites: string[]
   recent: string[]
-  mobile: boolean
   choose: (p: Preset) => void
   heart: (id: string) => void
   manage: (p: Preset, action: 'copy' | 'edit' | 'delete') => void
-  close: () => void
   save: () => void
 }
 const categories = ['全部', '收藏', '我的', '最近']
@@ -62,11 +59,9 @@ export function Library({
   active,
   favorites,
   recent,
-  mobile,
   choose,
   heart,
   manage,
-  close,
   save,
 }: LibraryProps) {
   const [tab, setTab] = useState(0),
@@ -130,15 +125,9 @@ export function Library({
             </>
           )}
         </div>
-        {mobile ? (
-          <button className="icon" title="关闭模板" onClick={close}>
-            <X size={18} />
-          </button>
-        ) : (
-          <button className="icon" title={compact ? '大图视图' : '双列视图'} onClick={() => setCompact(!compact)}>
-            {compact ? <Rows2 size={16} /> : <Grid2X2 size={16} />}
-          </button>
-        )}
+        <button className="icon" title={compact ? '大图视图' : '双列视图'} onClick={() => setCompact(!compact)}>
+          {compact ? <Rows2 size={16} /> : <Grid2X2 size={16} />}
+        </button>
       </div>
       <nav className="tabs">
         {categories.map((s, i) => (
@@ -258,7 +247,6 @@ type StripProps = {
   add: () => void
   sort: (rule: string) => void
   reorder: (a: string, b: string) => void
-  mobile: boolean
 }
 export function Strip({
   photos,
@@ -271,7 +259,6 @@ export function Strip({
   add,
   sort,
   reorder,
-  mobile,
 }: StripProps) {
   const [collapsed, setCollapsed] = useState(false),
     [menu, setMenu] = useState(false)
@@ -381,7 +368,6 @@ export function Strip({
           })}
           <button className="addshot" title="添加照片" onClick={add}>
             <Plus size={22} />
-            {mobile && '导入'}
           </button>
         </div>
       )}

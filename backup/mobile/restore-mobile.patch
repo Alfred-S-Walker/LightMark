@@ -1,0 +1,1528 @@
+# 恢复光印 LightMark 的手机版代码。
+# 用法：在项目根目录执行 git apply backup/mobile/restore-mobile.patch，然后 npm run build。
+# 补丁把当前代码（已删除手机版）变回提交 28d31a3 的内容，不含 dist。
+# 代码改动较多、无法应用时，请改用 backup/mobile/README.md 中的其他方法。
+
+diff --git b/README.txt a/README.txt
+index 1aa4a36..18703a3 100644
+--- b/README.txt
++++ a/README.txt
+@@ -29,12 +29,19 @@
+ 分辨率上限由设备和浏览器决定。遇到内存或编码错误请减小输出长边或分批处理。当前每个 ZIP 小于 4 GB，WebP 单边不超过 16383 像素。浏览器无 WebP 编码器时请选用 JPG 或 PNG。
+ 标识 PNG 最大 16 MB，SVG 最大 4 MB。SVG 使用白名单清理并转为位图，复杂样式表、引用或嵌入图像请先转为透明 PNG。字体使用本机字体，跨设备的字形可能略有差异。
+ 
+-四  快捷键
++四  快捷键与触控
+ 
+ 滚轮缩放，拖动画面移动，双击切换实际大小和适应窗口。按住空格或“原图”对比。0 适应窗口，1 实际大小，F 进入或退出全屏预览，Esc 隐藏选中的水印文字，未选中时收起。
+ 左右方向键切换照片，Delete 从胶片条移除。Ctrl 或 Command 加 Z 撤销，加 Shift 和 Z 重做。Ctrl 或 Command 加 A 全选，O 导入，S 保存模板，E 导出。
++手机底部工具可左右滑动，点按后展开面板。点文件名切换照片。适应窗口时横滑画面切换模板，双指缩放，放大后单指拖动。左上角返回可收起面板，或进入应用信息及主题设置。
+ 
+-五  源码与验证
++五  在手机浏览器中使用
++
++若设备的文件预览器无法执行本地 HTML，可在同一可信 Wi-Fi 下用电脑提供页面。电脑需有 Node.js。打开项目目录，执行 node mobile.mjs，再在手机上打开终端显示的电脑局域网地址。无需安装项目依赖。
++这个可选入口只允许读取打包后的页面，不提供文件上传或目录浏览，照片在打开页面的设备上处理。按 Ctrl+C 停止。不要将该端口暴露到公网。
++移动端验证使用 Chromium 触控模拟，未在 iPhone 真机或 Safari 确认。浏览器可能要求允许下载或另存到“文件”。
++
++六  源码与验证
+ 
+ 技术栈为 React、TypeScript、Vite、Tailwind CSS、Canvas、exifr、JSZip 及 IndexedDB。运行时依赖声明见 package.json，许可证见 THIRD-PARTY-NOTICES.txt。
+ 开发环境使用 Node.js 24 和 npm。首次安装依赖需要访问 npm 仓库。以下命令在项目目录执行。
+@@ -46,6 +53,5 @@ npm test
+ 
+ npm run dev 仅在本机启动 Vite。npm run build 先执行类型检查，再生成 dist/index.html。正式版本的内容安全策略限制联网。npm test 使用本机的 Chrome 或 Edge，必要时可设置 CHROME_PATH 指向浏览器可执行文件。
+ tests/media.mjs 验证真实二进制 EXIF、八种方向、无 EXIF、八套模板像素一致性、SVG 安全、25 MP 导出、成品尺寸、GPS 清除、ZIP 完整性和失败处理。
+-tests/smoke.mjs 从本地 HTML 驱动实际交互，覆盖导入、编辑、批量同步、模板持久化、图片与 ZIP 下载、高分辨率局部显示和原图对齐。
++tests/smoke.mjs 从本地 HTML 驱动实际交互，覆盖导入、编辑、批量同步、模板持久化、手势、图片与 ZIP 下载、高分辨率局部显示和原图对齐。
+ src/media.ts 负责本地解码，src/render.ts 统一模板、预览和导出的几何计算。src/export.ts 串行处理原图并打包。示例图来源和生成提示保存在 src/assets/来源与生成提示.txt。
+-手机版代码已从应用中移除，删除前的完整源码和恢复方法见 backup/mobile/README.md。
+diff --git b/index.html a/index.html
+index 97bd50c..224cd99 100644
+--- b/index.html
++++ a/index.html
+@@ -2,6 +2,7 @@
+ <html lang="zh-CN">
+   <head>
+     <meta charset="utf-8" />
++    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+     <meta name="theme-color" content="#141414" />
+     <meta name="description" content="让每一次快门，都留下自己的印记。光印 LightMark 本地摄影参数水印编辑器" />
+     <link
+diff --git b/mobile.mjs a/mobile.mjs
+new file mode 100644
+index 0000000..0862df0
+--- /dev/null
++++ a/mobile.mjs
+@@ -0,0 +1,35 @@
++// Optional, user-started LAN preview. Only the built app is served.
++import { readFile } from 'node:fs/promises'
++import { createServer } from 'node:http'
++import { networkInterfaces } from 'node:os'
++const html = await readFile(new URL('./dist/index.html', import.meta.url))
++const port = Number(process.env.PORT || 4173)
++const server = createServer((request, response) => {
++  if (!['GET', 'HEAD'].includes(request.method)) {
++    response.writeHead(405, { Allow: 'GET, HEAD' }).end()
++    return
++  }
++  if (!['/', '/index.html'].includes(request.url.split('?')[0])) {
++    response.writeHead(404).end()
++    return
++  }
++  response.writeHead(200, {
++    'Content-Type': 'text/html; charset=utf-8',
++    'Content-Length': html.length,
++    'Cache-Control': 'no-store',
++    'X-Content-Type-Options': 'nosniff',
++    'Referrer-Policy': 'no-referrer',
++  })
++  response.end(request.method === 'HEAD' ? undefined : html)
++})
++server.on('error', (err) => {
++  console.error(err.code === 'EADDRINUSE' ? '端口正在使用，请关闭先前启动的预览或设置 PORT。' : err.message)
++  process.exitCode = 1
++})
++server.listen(port, process.env.HOST || '0.0.0.0', () => {
++  console.log('光印 LightMark 已启动。仅在可信网络中使用，按 Ctrl+C 关闭。')
++  for (const adapter of Object.values(networkInterfaces()).flat()) {
++    if (adapter && !adapter.internal && adapter.family === 'IPv4')
++      console.log('http://' + adapter.address + ':' + port + '/')
++  }
++})
+diff --git b/package.json a/package.json
+index 6fff13b..07e34c1 100644
+--- b/package.json
++++ a/package.json
+@@ -5,6 +5,7 @@
+   "type": "module",
+   "scripts": {
+     "dev": "vite --host 127.0.0.1",
++    "mobile": "node mobile.mjs",
+     "check": "tsc --noEmit",
+     "build": "npm run check && node notices.mjs && vite build",
+     "test": "node tests/media.mjs && node tests/smoke.mjs && node tests/interaction.mjs"
+diff --git b/src/Inspector.tsx a/src/Inspector.tsx
+index 4bdfcf3..6c3ce14 100644
+--- b/src/Inspector.tsx
++++ a/src/Inspector.tsx
+@@ -40,6 +40,8 @@ type Props = {
+   onMeta: (patch: Partial<Meta>) => void
+   onReset: () => void
+   notify: (message: string) => void
++  mobileGroup?: number
++  onClose?: () => void
+   assets: string[]
+   onAssets: (urls: string[]) => void
+ }
+@@ -105,6 +107,7 @@ const marginsByFrame: Record<Frame, number[]> = {
+ }
+ const marginNames = { top: '上边距', bottom: '下边距', left: '左边距', right: '右边距' }
+ const positions = ['左上', '顶部居中', '右上', '左侧居中', '居中', '右侧居中', '左下', '底部居中', '右下']
++const groups: Record<number, number[]> = { 1: [1, 9], 2: [2, 3], 3: [2, 3], 5: [5, 6], 6: [5, 6], 9: [1, 9] }
+ function luminance(hex: string) {
+   const [r, g, b] = [1, 3, 5].map((i) => {
+     const v = parseInt(hex.slice(i, i + 2), 16) / 255
+@@ -422,27 +425,41 @@ export function Inspector({
+   onMeta,
+   onReset,
+   notify,
++  mobileGroup,
++  onClose,
+   assets,
+   onAssets,
+ }: Props) {
+   const s = photo.style
+   const brand = resolveBrand(photo)
++  const mobile = mobileGroup !== undefined
+   const [open, setOpen] = useState<number[]>([1])
++  const [active, setActive] = useState(mobileGroup ?? 1)
+   const [layer, setLayer] = useState<Layer>('camera')
+   const [pad, setPad] = useState(false)
+   const [moving, setMoving] = useState<Field | null>(null)
+   const [reorder, setReorder] = useState<number | null>(null)
+   const scroll = useRef<HTMLDivElement>(null)
++  const switches = groups[mobileGroup ?? 0] ?? [mobileGroup ?? 1]
++  const current = switches.includes(active) ? active : (mobileGroup ?? 1)
+   const currentId = useRef(photo.id)
+   currentId.current = photo.id
++  useLayoutEffect(() => {
++    if (mobileGroup) setActive(mobileGroup)
++    setReorder(null)
++  }, [mobileGroup])
++  useLayoutEffect(() => {
++    if (scroll.current && mobile) scroll.current.scrollTop = 0
++  }, [current, mobile])
+   useLayoutEffect(() => {
+     if (!request) return
+     const { key, group } = request
+     if (reorder !== null) setReorder(null)
+-    if (!open.includes(group)) setOpen([...open, group])
++    if (mobile && current !== group) setActive(group)
++    if (!mobile && !open.includes(group)) setOpen([...open, group])
+     const id = key === 'logo' ? 'lm-logo-select' : (key in labels ? 'lm-meta-' : 'lm-style-') + key
+     const field = scroll.current?.querySelector<HTMLElement>('#' + id)
+-    if (!field) return
++    if (!field || (mobile && current !== group)) return
+     field.focus({ preventScroll: true })
+     const view = scroll.current!
+     const bounds = view.getBoundingClientRect(),
+@@ -450,7 +467,7 @@ export function Inspector({
+     if (row.top < bounds.top + 8 || row.bottom > bounds.bottom - 8)
+       view.scrollTop += (row.top + row.bottom - bounds.top - bounds.bottom) / 2
+     onNavigated()
+-  }, [request, open, reorder, onNavigated])
++  }, [request, current, open, reorder, mobile, onNavigated])
+ 
+   function expand(n: number) {
+     if (open.includes(n)) return setOpen(open.filter((i) => i !== n))
+@@ -1051,29 +1068,49 @@ export function Inspector({
+     }
+   }
+   return (
+-    <div className="lm-inspector">
++    <div className={'lm-inspector' + (mobile ? ' lmi-mobile' : '')}>
+       <div className="lmi-head">
+         <SlidersHorizontal size={17} strokeWidth={1.8} />
+-        <strong>水印设置</strong>
++        <strong>{mobile ? sectionTitles[current - 1] : '水印设置'}</strong>
+         <IconButton label="重置水印设置" onClick={onReset}>
+           <RotateCcw size={16} />
+         </IconButton>
++        {mobile && onClose && (
++          <IconButton label="收起设置" onClick={onClose}>
++            <X size={19} />
++          </IconButton>
++        )}
+       </div>
++      {mobile && switches.length > 1 && (
++        <div className="lmi-tabs">
++          {switches.map((n) => (
++            <button type="button" key={n} aria-pressed={current === n} onClick={() => setActive(n)}>
++              {sectionTitles[n - 1]}
++            </button>
++          ))}
++        </div>
++      )}
+       <div className="lmi-scroll" ref={scroll}>
+-        {sectionTitles.map((name, i) => {
+-          const n = i + 1,
+-            shown = open.includes(n)
+-          return (
+-            <section key={name} data-group={n} className="lmi-group">
+-              <button type="button" className="lmi-title" aria-expanded={shown} onClick={() => expand(n)}>
+-                <span>{String(n).padStart(2, '0')}</span>
+-                {name}
+-                <ChevronDown size={16} />
+-              </button>
+-              {shown && <div className="lmi-list">{contents(n)}</div>}
+-            </section>
+-          )
+-        })}
++        {mobile ? (
++          <div className="lmi-list" key={current}>
++            {contents(current)}
++          </div>
++        ) : (
++          sectionTitles.map((name, i) => {
++            const n = i + 1,
++              shown = open.includes(n)
++            return (
++              <section key={name} data-group={n} className="lmi-group">
++                <button type="button" className="lmi-title" aria-expanded={shown} onClick={() => expand(n)}>
++                  <span>{String(n).padStart(2, '0')}</span>
++                  {name}
++                  <ChevronDown size={16} />
++                </button>
++                {shown && <div className="lmi-list">{contents(n)}</div>}
++              </section>
++            )
++          })
++        )}
+       </div>
+       {pad && <SignaturePad close={() => setPad(false)} save={(url) => useImage('signatureImage', url)} />}
+     </div>
+diff --git b/src/Library.tsx a/src/Library.tsx
+index 8590a5c..856ea32 100644
+--- b/src/Library.tsx
++++ a/src/Library.tsx
+@@ -18,6 +18,7 @@ import {
+   CheckSquare2,
+   Square,
+   BookmarkPlus,
++  X,
+   PanelsTopLeft,
+ } from 'lucide-react'
+ import { Print } from './Stage'
+@@ -32,9 +33,11 @@ type LibraryProps = {
+   active: string
+   favorites: string[]
+   recent: string[]
++  mobile: boolean
+   choose: (p: Preset) => void
+   heart: (id: string) => void
+   manage: (p: Preset, action: 'copy' | 'edit' | 'delete') => void
++  close: () => void
+   save: () => void
+ }
+ const categories = ['全部', '收藏', '我的', '最近']
+@@ -59,9 +62,11 @@ export function Library({
+   active,
+   favorites,
+   recent,
++  mobile,
+   choose,
+   heart,
+   manage,
++  close,
+   save,
+ }: LibraryProps) {
+   const [tab, setTab] = useState(0),
+@@ -125,9 +130,15 @@ export function Library({
+             </>
+           )}
+         </div>
+-        <button className="icon" title={compact ? '大图视图' : '双列视图'} onClick={() => setCompact(!compact)}>
+-          {compact ? <Rows2 size={16} /> : <Grid2X2 size={16} />}
+-        </button>
++        {mobile ? (
++          <button className="icon" title="关闭模板" onClick={close}>
++            <X size={18} />
++          </button>
++        ) : (
++          <button className="icon" title={compact ? '大图视图' : '双列视图'} onClick={() => setCompact(!compact)}>
++            {compact ? <Rows2 size={16} /> : <Grid2X2 size={16} />}
++          </button>
++        )}
+       </div>
+       <nav className="tabs">
+         {categories.map((s, i) => (
+@@ -247,6 +258,7 @@ type StripProps = {
+   add: () => void
+   sort: (rule: string) => void
+   reorder: (a: string, b: string) => void
++  mobile: boolean
+ }
+ export function Strip({
+   photos,
+@@ -259,6 +271,7 @@ export function Strip({
+   add,
+   sort,
+   reorder,
++  mobile,
+ }: StripProps) {
+   const [collapsed, setCollapsed] = useState(false),
+     [menu, setMenu] = useState(false)
+@@ -368,6 +381,7 @@ export function Strip({
+           })}
+           <button className="addshot" title="添加照片" onClick={add}>
+             <Plus size={22} />
++            {mobile && '导入'}
+           </button>
+         </div>
+       )}
+diff --git b/src/Stage.tsx a/src/Stage.tsx
+index e8ddef4..786776c 100644
+--- b/src/Stage.tsx
++++ a/src/Stage.tsx
+@@ -30,7 +30,7 @@ export function Print({ photo, size, edge = 460 }: { photo: Photo; size?: Output
+   return <canvas ref={ref} aria-label="水印缩略图" />
+ }
+ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
+-const threshold = 4 // screen pixels before a press counts as a drag
++const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+ 
+ type SelRect = { x: number; y: number; w: number; h: number } // center and size as fractions of the canvas
+ const rect = ({ x, y, w, h }: Point & { w: number; h: number }): SelRect => ({ x, y, w, h })
+@@ -62,11 +62,13 @@ type Props = {
+   onFull: () => void
+   patch: (s: Partial<Style>, key?: string) => void
+   notify: (s: string) => void
++  mobile: boolean
++  onSwipe: (d: number) => void
+   onEdit: (key: EditKey) => void
+   sel?: Sel
+   onPick: (sel?: Sel) => void
+ }
+-export function Stage({ photo, compare, full, onFull, patch, notify, onEdit, sel, onPick }: Props) {
++export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onSwipe, onEdit, sel, onPick }: Props) {
+   const area = useRef<HTMLDivElement>(null),
+     canvas = useRef<HTMLCanvasElement>(null),
+     detail = useRef<HTMLCanvasElement>(null)
+@@ -83,9 +85,9 @@ export function Stage({ photo, compare, full, onFull, patch, notify, onEdit, sel
+   const [selBox, setSelBox] = useState<{ target?: SelRect; frame?: SelRect }>({})
+   const selRef = useRef<Sel | undefined>(undefined)
+   selRef.current = sel
+-  // One pointer drives a gesture: panning, dragging a layer or resizing from a corner handle.
+-  const pointer = useRef<number | undefined>(undefined)
++  const pendingTap = useRef<EditKey | undefined>(undefined)
+   const hits = useRef<Hit[]>([]),
++    points = useRef(new Map<number, Point>()),
+     start = useRef({
+       x: 0,
+       y: 0,
+@@ -95,6 +97,7 @@ export function Stage({ photo, compare, full, onFull, patch, notify, onEdit, sel
+       target: undefined as EditTarget | undefined,
+       moved: false,
+       at: 0,
++      pinch: 0,
+       zoom: 1,
+       corner: undefined as Corner | undefined,
+       size: 100,
+@@ -102,8 +105,11 @@ export function Stage({ photo, compare, full, onFull, patch, notify, onEdit, sel
+     })
+   const composed = dimensions(photo)
+   const size = compare ? { width: photo.width, height: photo.height } : composed
+-  const pad = Math.max(48, Math.min(94, box.w * 0.105))
+-  const fit = Math.max(0.001, Math.min((box.w - pad) / composed.width, (box.h - 46) / composed.height))
++  const pad = mobile ? 26 : Math.max(48, Math.min(94, box.w * 0.105))
++  const fit = Math.max(
++    0.001,
++    Math.min((box.w - pad) / composed.width, (box.h - (mobile ? 22 : 46)) / composed.height),
++  )
+   const factor = zoom ?? fit
+   const offset = compare ? sourceOffset(photo) : { x: 0, y: 0 }
+   const shiftX = pan.x + offset.x * factor,
+@@ -276,7 +282,7 @@ export function Stage({ photo, compare, full, onFull, patch, notify, onEdit, sel
+     const r = canvas.current!.getBoundingClientRect(),
+       x = (e.clientX - r.left) / r.width,
+       y = (e.clientY - r.top) / r.height
+-    const padding = 5
++    const padding = e.pointerType === 'touch' ? 10 : 5
+     // Compare distances in screen pixels, keeping the individual values on a
+     // shared line clickable even in a narrow portrait preview.
+     let result: HitResult | undefined
+@@ -301,28 +307,32 @@ export function Stage({ photo, compare, full, onFull, patch, notify, onEdit, sel
+     }
+     return result
+   }
++  const threshold = (e: PE) => (e.pointerType === 'touch' ? 8 : 4)
+   function down(e: PE<HTMLDivElement>) {
+     if (e.button !== 0) return
++    pendingTap.current = undefined
+     setMenu(false)
+     setHover(undefined)
+     e.currentTarget.setPointerCapture(e.pointerId)
+-    pointer.current = e.pointerId
+-    const pick = selRef.current,
+-      under = hit(e)
++    const pt = { x: e.clientX, y: e.clientY }
++    points.current.set(e.pointerId, pt)
++    const ps = [...points.current.values()],
++      pick = selRef.current,
++      under = ps.length === 1 ? hit(e) : undefined
+     // A corner handle resizes the selected layer. A tap still reaches the word beneath it.
+-    const corner = pick ? handle(e) : undefined
++    const corner = ps.length === 1 && pick ? handle(e) : undefined
+     const zone = pick && corner ? hits.current.find((z) => z.layer === pick.layer) : undefined
+     const h = zone ?? under?.layer
+     const r = zone ? canvas.current!.getBoundingClientRect() : undefined
+     start.current = {
+-      x: e.clientX,
+-      y: e.clientY,
++      ...pt,
+       at: performance.now(),
+       pan,
+       hit: h,
+       under,
+       target: under?.target,
+-      moved: false,
++      moved: ps.length > 1,
++      pinch: ps.length > 1 ? Math.max(1, distance(ps[0], ps[1])) : 0,
+       zoom: factor,
+       corner: zone && corner,
+       size: h ? (photo.style.sizes?.[h.layer] ?? 100) : 100,
+@@ -342,17 +352,23 @@ export function Stage({ photo, compare, full, onFull, patch, notify, onEdit, sel
+     }
+   }
+   function move(e: PE<HTMLDivElement>) {
+-    if (pointer.current !== e.pointerId) {
++    if (!points.current.has(e.pointerId)) {
+       const zone = hit(e)
+-      setHover(zone?.target)
++      setHover(e.pointerType === 'touch' ? undefined : zone?.target)
+       e.currentTarget.style.cursor = zone?.target ? 'pointer' : zone ? 'move' : 'grab'
+       return
+     }
++    points.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+     const a = start.current,
++      ps = [...points.current.values()],
+       dx = e.clientX - a.x,
+       dy = e.clientY - a.y,
+       h = a.hit
+-    if (!a.moved && Math.hypot(dx, dy) < threshold) return
++    if (ps.length > 1) {
++      magnify((a.zoom * distance(ps[0], ps[1])) / Math.max(1, a.pinch))
++      return
++    }
++    if (a.pinch || (!a.moved && Math.hypot(dx, dy) < threshold(e))) return
+     a.moved = true
+     if (a.corner && h && a.box) {
+       // The opposite corner stays fixed. The layer scales with the pointer's distance from it.
+@@ -384,31 +400,50 @@ export function Stage({ photo, compare, full, onFull, patch, notify, onEdit, sel
+       y = sy ? 0.5 : clamp(y, Math.min(0.5, h.h / 2), Math.max(0.5, 1 - h.h / 2))
+       setSnap({ x: sx, y: sy })
+       patch({ positions: { ...photo.style.positions, [h.layer]: { x, y } } }, 'drag' + a.at)
+-    } else setPan(capPan({ x: a.pan.x + dx, y: a.pan.y + dy }, factor))
++    } else if (!mobile || zoom) setPan(capPan({ x: a.pan.x + dx, y: a.pan.y + dy }, factor))
+   }
+   function release(e: PE) {
+-    if (pointer.current !== e.pointerId) return
+-    pointer.current = undefined
++    if (!points.current.delete(e.pointerId)) return
+     const a = start.current,
+       dx = e.clientX - a.x,
+       dy = e.clientY - a.y
+-    if (!a.moved && e.type === 'pointerup' && Math.hypot(dx, dy) < threshold && !compare && a.target) {
+-      // A tap on a corner handle selects the word beneath it like any other tap.
+-      if (a.corner && a.under) {
+-        onPick({ layer: a.under.layer.layer, key: a.target.key })
+-        setSelBox({ frame: rect(a.under.layer), target: rect(a.target) })
++    if (!points.current.size) {
++      const tap = !a.moved && !a.pinch && e.type === 'pointerup' && Math.hypot(dx, dy) < threshold(e)
++      if (tap && !compare && a.target) {
++        // A touch browser synthesizes a click after pointerup. Opening the
++        // mobile sheet earlier would send that click to the newly moved controls.
++        pendingTap.current = a.target.key
++        // A tap on a corner handle selects the word beneath it like any other tap.
++        if (a.corner && a.under) {
++          onPick({ layer: a.under.layer.layer, key: a.target.key })
++          setSelBox({ frame: rect(a.under.layer), target: rect(a.target) })
++        }
+       }
+-      onEdit(a.target.key)
++      if (
++        mobile &&
++        !zoom &&
++        !a.hit &&
++        !a.pinch &&
++        Math.abs(dx) > 55 &&
++        Math.abs(dx) > 2 * Math.abs(dy) &&
++        e.type === 'pointerup'
++      )
++        onSwipe(dx < 0 ? 1 : -1)
++      setMoving('')
++      setResize(undefined)
++      setSnap({ x: false, y: false })
+     }
+-    setMoving('')
+-    setResize(undefined)
+-    setSnap({ x: false, y: false })
+   }
+   return (
+     <section className={'stage' + (full ? ' full' : '')}>
+       <div
+         className="viewport"
+         ref={area}
++        onClick={() => {
++          const key = pendingTap.current
++          pendingTap.current = undefined
++          if (key) onEdit(key)
++        }}
+         onDoubleClick={() => {
+           if (!start.current.hit) zoom ? reset() : magnify(1)
+         }}
+diff --git b/src/dialogs.css a/src/dialogs.css
+index 1c37544..e8870e6 100644
+--- b/src/dialogs.css
++++ a/src/dialogs.css
+@@ -7,7 +7,7 @@ dialog.modal {
+   width: min(444px, calc(100vw - 32px));
+   min-width: 0;
+   max-width: none;
+-  max-height: calc(100dvh - 44px);
++  max-height: calc(100dvh - 44px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+   margin: auto;
+   padding: 0;
+   overflow-x: hidden;
+@@ -448,6 +448,95 @@ dialog.modal::backdrop {
+ .modal .about .theme {
+   margin-right: auto;
+ }
++@media (max-width: 740px) {
++  dialog.modal,
++  dialog.modal.wide {
++    --gutter: 18px;
++    --field-h: 39px;
++    width: min(475px, calc(100vw - 22px));
++    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
++  }
++  .modal .dialoghead {
++    min-height: 52px;
++    margin-bottom: 15px;
++  }
++  .modal .dialoghead .icon {
++    width: 38px;
++    height: 38px;
++  }
++  .modal .dialoghead h2 {
++    font-size: 16px;
++  }
++  .modal .exportgrid {
++    grid-template-columns: minmax(0, 1fr);
++    gap: 16px;
++  }
++  .modal .outlook {
++    padding: 12px;
++    gap: 2px;
++  }
++  .modal .proof {
++    flex: none;
++    min-height: 0;
++    height: clamp(95px, 19dvh, 190px);
++    margin-bottom: 5px;
++  }
++  .modal .outlook small {
++    white-space: nowrap;
++    text-overflow: ellipsis;
++    overflow: hidden;
++  }
++  .modal .out-opts {
++    gap: 10px;
++  }
++  .modal .out-opts > label {
++    grid-template-columns: 4.5em minmax(0, 1fr);
++    gap: 7px;
++  }
++  .modal .out-opts > input,
++  .modal .tokens {
++    margin-top: 0;
++  }
++  .modal .tokens button {
++    padding: 0 7px;
++    height: 31px;
++  }
++  .modal .duo {
++    gap: 5px;
++  }
++  .modal footer {
++    margin-top: 16px;
++    padding-block: 12px;
++    gap: 8px;
++  }
++  .modal footer :is(.outline, .gold) {
++    height: 38px;
++    min-width: 68px;
++    padding-inline: 13px;
++  }
++  .modal .privacy {
++    flex-basis: 100%;
++    justify-content: center;
++    font-size: 12px;
++    gap: 5px;
++  }
++  .modal .checkrow,
++  .modal .fixeditems label {
++    min-height: 32px;
++  }
++  .modal input[type='checkbox'] {
++    width: 17px;
++    height: 17px;
++  }
++  .modal .about h2 {
++    font-size: 16px;
++  }
++}
++@media (pointer: coarse) {
++  .modal input:not([type='range'], [type='checkbox']) {
++    font-size: 16px;
++  }
++}
+ @media (max-height: 520px) {
+   .modal .dialoghead,
+   .modal footer {
+@@ -465,3 +554,24 @@ dialog.modal::backdrop {
+     margin-top: 14px;
+   }
+ }
++@media (max-width: 360px) {
++  dialog.modal,
++  dialog.modal.wide {
++    --gutter: 13px;
++  }
++  .modal .tokens {
++    gap: 4px;
++  }
++  .modal .tokens button {
++    padding-inline: 5px;
++  }
++  .modal .out-opts > label {
++    font-size: 13px;
++  }
++  .modal .privacy {
++    font-size: 12px;
++  }
++  .modal .about h2 {
++    font-size: 15px;
++  }
++}
+diff --git b/src/inspector.css a/src/inspector.css
+index 2a08670..c88e7af 100644
+--- b/src/inspector.css
++++ a/src/inspector.css
+@@ -588,6 +588,74 @@
+   padding: 0 18px;
+   font-weight: 600;
+ }
++.lmi-mobile .lmi-head {
++  flex-basis: 48px;
++  border-bottom: 0;
++}
++.lmi-mobile .lmi-head .lmi-icon,
++.lmi-mobile .lmi-sort .lmi-icon {
++  width: 36px;
++  height: 36px;
++}
++.lmi-mobile .lmi-list {
++  padding-top: 8px;
++  padding-bottom: 20px;
++  gap: 12px;
++}
++.lmi-mobile .lmi-tabs {
++  display: flex;
++  align-items: center;
++  gap: 2px;
++  margin: 0 var(--lmi-pad) 5px;
++  border-radius: 6px;
++  padding: 3px;
++  background: var(--control);
++}
++.lmi-mobile .lmi-tabs button {
++  flex: 1;
++  height: 30px;
++  font-size: 13px;
++  color: var(--muted);
++  border-radius: 4px;
++}
++.lmi-mobile .lmi-tabs button[aria-pressed='true'] {
++  color: var(--text);
++  background: var(--hover);
++}
++.lmi-mobile .lmi-switch {
++  height: 34px;
++}
++.lmi-mobile .lmi-position > div:first-child {
++  width: 132px;
++}
++.lmi-mobile .lmi-position > div:first-child button {
++  height: 38px;
++}
++.lmi-mobile .lmi-field {
++  grid-template-columns: 4.5em minmax(0, 1fr) 34px;
++}
++.lmi-mobile .lmi-field .lmi-icon {
++  width: 34px;
++  height: 36px;
++}
++.lmi-mobile .lmi-field > div,
++.lmi-mobile .lmi-text input,
++.lmi-mobile .lmi-select select,
++.lmi-mobile .lmi-color > div {
++  height: 38px;
++}
++.lmi-mobile .lmi-field input,
++.lmi-mobile .lmi-text input,
++.lmi-mobile select {
++  font-size: 16px;
++}
++.lmi-mobile .lmi-range input[type='range'] {
++  height: 32px;
++}
++.lmi-mobile .lmi-range input[type='range']::-webkit-slider-thumb {
++  width: 16px;
++  height: 16px;
++}
+ @media (min-width: 901px) and (max-width: 1180px) {
+   .lm-inspector {
+     --lmi-pad: 15px;
+diff --git b/src/main.tsx a/src/main.tsx
+index 68eaa1f..69f7cdf 100644
+--- b/src/main.tsx
++++ a/src/main.tsx
+@@ -11,6 +11,15 @@ import {
+   BookmarkPlus,
+   ImagePlus,
+   ChevronDown,
++  ChevronLeft,
++  Grid2X2,
++  Camera,
++  Type,
++  LayoutPanelTop,
++  Stamp,
++  Frame,
++  Palette,
++  Images,
+   Check,
+ } from 'lucide-react'
+ import './style.css'
+@@ -54,6 +63,18 @@ const blank: Settings = {
+ }
+ const id = 'lightmark-library-1'
+ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2)
++const actions = [
++  ['模板', 0, Grid2X2],
++  ['布局', 1, LayoutPanelTop],
++  ['参数', 3, Camera],
++  ['文字', 5, Type],
++  ['Logo', 4, Stamp],
++  ['边框', 7, Frame],
++  ['颜色', 8, Palette],
++  ['照片', 10, Images],
++  ['保存', 11, BookmarkPlus],
++] as const
++const mq = matchMedia('(max-width:900px), (max-height:540px) and (pointer:coarse)')
+ type Modal =
+   | 'save'
+   | 'export'
+@@ -64,6 +85,7 @@ type Modal =
+   | 'import'
+   | 'error'
+   | 'reset'
++  | 'menu'
+   | null
+ type Entry = {
+   before: Photo[]
+@@ -97,6 +119,8 @@ function App() {
+   const [current, focus] = useState(''),
+     [selected, selectIds] = useState<string[]>([])
+   const photo = photos.find((i) => i.id === current) || photos[0]
++  const [mobile, small] = useState(mq.matches),
++    [group, showGroup] = useState(mq.matches ? 0 : -1)
+   const [modal, open] = useState<Modal>(null),
+     [target, setTarget] = useState<Preset>()
+   const [compare, preview] = useState(false),
+@@ -112,6 +136,7 @@ function App() {
+     const targetGroup = editGroup(key)
+     maximize(false)
+     dropdown(false)
++    if (mobile) showGroup(targetGroup === 2 ? 3 : targetGroup)
+     requestEdit({ key, group: targetGroup })
+   }
+   const [persistError, setPersistError] = useState(false)
+@@ -134,6 +159,11 @@ function App() {
+     document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#efefef' : '#141414')
+   }, [settings.theme])
+   useEffect(() => {
++    const fn = () => {
++      small(mq.matches)
++      showGroup(-1)
++    }
++    mq.addEventListener('change', fn)
+     Promise.all([
+       demos().catch((e) => {
+         notify('示例照片加载失败，可直接导入本地照片')
+@@ -151,6 +181,7 @@ function App() {
+       if (prefs) change({ ...blank, ...prefs })
+       start(true)
+     })
++    return () => mq.removeEventListener('change', fn)
+   }, [])
+   useEffect(() => {
+     if (!ready) return
+@@ -294,6 +325,9 @@ function App() {
+     if (style.kind === 'signature' && !style.signatureImage && !style.photographer)
+       notify('请在「摄影师签名」中输入姓名、手写或上传签名')
+   }
++  function swipe(d: number) {
++    choose(presets[(presets.findIndex((p) => p.id === photo.style.kind) + d + presets.length) % presets.length])
++  }
+   function manage(t: Preset, a: 'copy' | 'edit' | 'delete') {
+     if (a === 'copy') {
+       pref({ personal: [{ ...t, id: uid(), name: t.name + ' 副本' }, ...settings.personal] })
+@@ -331,6 +365,7 @@ function App() {
+     update(next)
+     single(next[Math.min(next.length - 1, i)]?.id || '')
+     clearHistory()
++    showGroup(-1)
+     close()
+   }
+   function move(from: string, to: string) {
+@@ -360,6 +395,7 @@ function App() {
+     working.current = true
+     cancel.current = false
+     drag(false)
++    showGroup(-1)
+     maximize(false)
+     dropdown(false)
+     const errors: string[] = [],
+@@ -432,6 +468,7 @@ function App() {
+       }
+       if (k === 'escape') {
+         maximize(false)
++        showGroup(-1)
+         dropdown(false)
+         preview(false)
+       }
+@@ -469,6 +506,8 @@ function App() {
+       notify={notify}
+       assets={settings.assets}
+       onAssets={(assets) => pref({ assets })}
++      mobileGroup={mobile ? group : undefined}
++      onClose={() => showGroup(-1)}
+     />
+   )
+   const library = photo && (
+@@ -479,6 +518,7 @@ function App() {
+       active={selectedId}
+       favorites={settings.favorites}
+       recent={settings.recent}
++      mobile={mobile}
+       choose={choose}
+       heart={(v) =>
+         pref({
+@@ -488,6 +528,7 @@ function App() {
+         })
+       }
+       manage={manage}
++      close={() => showGroup(-1)}
+       save={saveCurrent}
+     />
+   )
+@@ -503,6 +544,7 @@ function App() {
+       add={importClick}
+       sort={sort}
+       reorder={move}
++      mobile={mobile}
+     />
+   )
+   const theme = (
+@@ -548,31 +590,39 @@ function App() {
+         }}
+       />
+       <header className="top">
+-        {logo}
++        {mobile ? (
++          <button className="icon" title="返回" onClick={() => (group >= 0 ? showGroup(-1) : open('menu'))}>
++            <ChevronLeft size={23} />
++          </button>
++        ) : (
++          logo
++        )}
+         <div className="filetools">
+-          {photo && (
+-            <div className="relative filename">
+-              <button title={photo.name} onClick={() => dropdown(!fileMenu)}>
+-                <span>{photo.name}</span>
+-                {photo.demo && <em>示例</em>}
+-                <ChevronDown size={14} />
+-              </button>
+-              {fileMenu && (
+-                <>
+-                  <div className="scrim" onClick={() => dropdown(false)} />
+-                  <div className="popup filelist">
+-                    {photos.map((p) => (
+-                      <button key={p.id} onClick={() => single(p.id)}>
+-                        <img src={p.thumb} />
+-                        <span>{p.name}</span>
+-                        {p.id === current && <Check size={14} />}
+-                      </button>
+-                    ))}
+-                  </div>
+-                </>
+-              )}
++          {!mobile && photo && (
++            <>
++              <div className="relative filename">
++                <button title={photo.name} onClick={() => dropdown(!fileMenu)}>
++                  <span>{photo.name}</span>
++                  {photo.demo && <em>示例</em>}
++                  <ChevronDown size={14} />
++                </button>
++                {fileMenu && (
++                  <>
++                    <div className="scrim" onClick={() => dropdown(false)} />
++                    <div className="popup filelist">
++                      {photos.map((p) => (
++                        <button key={p.id} onClick={() => single(p.id)}>
++                          <img src={p.thumb} />
++                          <span>{p.name}</span>
++                          {p.id === current && <Check size={14} />}
++                        </button>
++                      ))}
++                    </div>
++                  </>
++                )}
++              </div>
+               <b className="vline" />
+-            </div>
++            </>
+           )}
+           <button
+             className="icon"
+@@ -610,21 +660,27 @@ function App() {
+           </button>
+         </div>
+         <div className="top-actions">
+-          {theme}
+-          <b className="vline" />
++          {!mobile && (
++            <>
++              {theme}
++              <b className="vline" />
++            </>
++          )}
+           <button
+-            className="outline import-btn"
++            className={mobile ? 'icon' : 'outline import-btn'}
+             title="导入照片 (Ctrl+O)"
+             disabled={!ready}
+             onClick={importClick}
+           >
+             <ImagePlus />
+-            导入照片
+-          </button>
+-          <button className="outline save-btn" title="保存模板 (Ctrl+S)" disabled={!photo} onClick={saveCurrent}>
+-            <BookmarkPlus />
+-            保存模板
++            {!mobile && '导入照片'}
+           </button>
++          {!mobile && (
++            <button className="outline save-btn" title="保存模板 (Ctrl+S)" disabled={!photo} onClick={saveCurrent}>
++              <BookmarkPlus />
++              保存模板
++            </button>
++          )}
+           <button
+             className="gold export-btn"
+             title="导出照片 (Ctrl+E)"
+@@ -632,14 +688,21 @@ function App() {
+             onClick={() => open('export')}
+           >
+             <Download />
+-            导出照片
++            {mobile ? '导出' : '导出照片'}
+           </button>
+         </div>
+       </header>
+       {photo ? (
+         <div className="workspace">
+-          {library}
++          {!mobile && library}
+           <div className="middle">
++            {mobile && (
++              <button className="phone-file" onClick={() => showGroup(group === 10 ? -1 : 10)} title="切换照片">
++                <span>{photo.name}</span>
++                {photo.demo && <em>示例</em>}
++                <ChevronDown size={13} />
++              </button>
++            )}
+             <Stage
+               key={current}
+               photo={photo}
+@@ -649,12 +712,33 @@ function App() {
+               patch={edit}
+               onEdit={editWatermark}
+               notify={notify}
++              mobile={mobile}
++              onSwipe={swipe}
+               sel={selEl}
+               onPick={setSelEl}
+             />
+-            {strip}
++            {!mobile && strip}
++            {mobile && group >= 0 && (
++              <div className={'sheet sheet-' + group}>
++                {group === 0 ? library : group === 10 ? strip : inspector}
++              </div>
++            )}
++            {mobile && (
++              <nav className="tools">
++                {actions.map(([name, i, Icon]) => (
++                  <button
++                    key={i}
++                    className={group === i ? 'accented' : ''}
++                    onClick={() => (i === 11 ? saveCurrent() : showGroup(group === i ? -1 : i))}
++                  >
++                    <Icon size={20} />
++                    {name}
++                  </button>
++                ))}
++              </nav>
++            )}
+           </div>
+-          <div className="inspector-wrap">{inspector}</div>
++          {!mobile && <div className="inspector-wrap">{inspector}</div>}
+         </div>
+       ) : ready ? (
+         <Empty open={importClick} />
+@@ -766,7 +850,7 @@ function App() {
+           </footer>
+         </Dialog>
+       )}
+-      {modal === 'about' && (
++      {(modal === 'about' || modal === 'menu') && (
+         <Dialog title="光印 LightMark" onClose={close}>
+           <div className="about">
+             <Brand />
+@@ -777,9 +861,11 @@ function App() {
+             <p className="note">
+               内置示例使用 AI 生成的图像及演示参数。导入本地文件后，只读取照片本身的 EXIF。拍摄地点默认隐藏。
+             </p>
+-            <p className="note">
+-              按住空格查看原图，按 F 全屏。用方向键切换照片，拖动水印可调整位置，拖动四角可等比缩放。点按水印文字选中，按 Esc 隐藏。按 Ctrl 或 Shift 多选照片。
+-            </p>
++            {!mobile && (
++              <p className="note">
++                按住空格查看原图，按 F 全屏。用方向键切换照片，拖动水印可调整位置，拖动四角可等比缩放。点按水印文字选中，按 Esc 隐藏。按 Ctrl 或 Shift 多选照片。
++              </p>
++            )}
+             <footer>
+               {theme}
+               {!!samples.length && !photos.length && (
+diff --git b/src/style.css a/src/style.css
+index 357a00c..06671fc 100644
+--- b/src/style.css
++++ a/src/style.css
+@@ -286,6 +286,7 @@ svg.lucide {
+   gap: 7px;
+   padding: 0 7px;
+   font-size: 13px;
++  touch-action: none;
+ }
+ .compare:active {
+   background: var(--control);
+@@ -566,6 +567,8 @@ svg.lucide {
+   inset: 0;
+   z-index: 35;
+   height: 100dvh;
++  padding-top: env(safe-area-inset-top);
++  padding-bottom: env(safe-area-inset-bottom);
+   background: var(--bg);
+ }
+ .viewport {
+@@ -576,6 +579,7 @@ svg.lucide {
+   overflow: hidden;
+   align-items: center;
+   justify-content: center;
++  touch-action: none;
+   padding-top: 16px;
+ }
+ .artwork {
+@@ -1025,6 +1029,263 @@ svg.lucide {
+     padding-top: 10px;
+   }
+ }
++@media (max-width: 900px), (max-height: 540px) and (pointer: coarse) {
++  :root {
++    --head: calc(55px + env(safe-area-inset-top));
++  }
++  .top {
++    padding: env(safe-area-inset-top) max(env(safe-area-inset-right), 12px) 0 max(env(safe-area-inset-left), 9px);
++    gap: 4px;
++  }
++  .top .icon {
++    width: 34px;
++    height: 38px;
++  }
++  .top .filetools {
++    gap: 1px;
++  }
++  .top svg.lucide:not(.lucide-chevron-down) {
++    width: 19px;
++    height: 19px;
++  }
++  .top .gold {
++    height: 34px;
++    padding: 0 13px;
++    font-size: 13px;
++  }
++  .top .compare span {
++    display: none;
++  }
++  .top-actions {
++    gap: 4px;
++  }
++  .workspace {
++    display: flex;
++    flex-direction: column;
++  }
++  .middle {
++    flex: 1;
++    width: 100%;
++  }
++  .phone-file {
++    display: flex;
++    gap: 7px;
++    align-items: center;
++    justify-content: center;
++    padding-top: 9px;
++    height: 32px;
++    flex: none;
++    font-size: 12px;
++    color: var(--muted);
++  }
++  .phone-file span {
++    max-width: 67vw;
++    overflow: hidden;
++    text-overflow: ellipsis;
++    white-space: nowrap;
++  }
++  .phone-file em {
++    font-style: normal;
++    color: var(--accent);
++  }
++  .sheet-0 .p-caption .popup {
++    position: fixed;
++    bottom: calc(65px + env(safe-area-inset-bottom));
++    left: 20px;
++    right: 20px;
++    max-height: 60dvh;
++  }
++  .sheet-0 .p-caption .popup button {
++    height: 42px;
++  }
++  .tools {
++    display: flex;
++    gap: 4px;
++    overflow-x: auto;
++    flex: none;
++    padding: 4px max(env(safe-area-inset-right), 8px) max(env(safe-area-inset-bottom), 6px)
++      max(env(safe-area-inset-left), 8px);
++    border-top: 1px solid var(--line);
++    background: var(--deep);
++    scrollbar-width: none;
++    justify-content: safe center;
++  }
++  .tools button {
++    height: 57px;
++    min-width: 52px;
++    flex: 1;
++    gap: 5px;
++    flex-direction: column;
++    font-size: 12px;
++    color: var(--sub);
++  }
++  .sheet {
++    height: min(39dvh, 335px);
++    min-height: 0;
++    flex: none;
++    overflow: hidden;
++    border-top: 1px solid var(--line);
++    animation: enter 0.2s ease;
++  }
++  .sheet-0,
++  .sheet-10 {
++    height: auto;
++  }
++  .sheet-10 {
++    overflow: visible;
++  }
++  .sheet-0 .library {
++    border: none;
++    height: auto;
++  }
++  .sheet-0 .libheading {
++    height: 40px;
++    padding-left: 15px;
++  }
++  .sheet-0 .tabs {
++    padding: 0 20px;
++    gap: 25px;
++    justify-content: flex-start;
++  }
++  .sheet-0 .tabs button {
++    height: 30px;
++    padding: 0 0 5px;
++  }
++  .sheet-0 .presets {
++    display: flex;
++    padding: 12px 14px 6px;
++    gap: 13px;
++    flex: 0 0 auto;
++  }
++  .sheet-0 .preset {
++    width: 125px;
++    flex: none;
++  }
++  .sheet-0 .p-name small {
++    display: none;
++  }
++  .sheet-0 .sample canvas {
++    max-height: 95px;
++  }
++  .sheet-0 .p-caption .icon {
++    width: 29px;
++    height: 29px;
++  }
++  .sheet-0 .noitems {
++    width: 100%;
++    min-height: 105px;
++    padding: 10px 0;
++  }
++  .sheet-0 .popup {
++    min-width: 108px;
++  }
++  .sheet-0 .popup button {
++    height: 28px;
++    font-size: 12px;
++  }
++  .zoomrow {
++    height: 44px;
++  }
++  .zoomrow button {
++    height: 34px;
++  }
++  .zoomrow .dimensions {
++    font-size: 11px;
++    left: 12px;
++  }
++  .zoomrow .fit span,
++  .zoomrow .actual {
++    display: none;
++  }
++  .zoomrow .fullbtn {
++    right: 11px;
++  }
++  .zoomgroup {
++    gap: 0;
++  }
++  .viewport {
++    padding-top: 6px;
++  }
++  .strip {
++    padding: 0 11px 11px;
++  }
++  .stripbar {
++    height: 43px;
++    gap: 1px;
++  }
++  .stripbar button {
++    padding: 0 5px;
++    gap: 5px;
++  }
++  .stripbar .vline {
++    margin: 0 2px;
++  }
++  .stripbar .sel-count {
++    display: none;
++  }
++  .stripbar .strip-heading {
++    font-size: 13px;
++  }
++  .shot,
++  .addshot {
++    width: 82px;
++  }
++  .shot .tick {
++    opacity: 1;
++    height: 19px;
++    width: 19px;
++  }
++  .film {
++    gap: 11px;
++  }
++  .toast {
++    bottom: auto;
++    top: calc(var(--head) + 8px);
++    font-size: 12px;
++  }
++}
++@media (max-width: 365px) {
++  .zoomrow .dimensions,
++  .strip-heading > svg:first-child {
++    display: none;
++  }
++  .top .icon {
++    width: 30px;
++  }
++  .top .gold {
++    padding: 0 9px;
++  }
++  .top .vline {
++    margin: 0 2px;
++  }
++}
++@media (max-height: 540px) and (pointer: coarse) {
++  .tools button {
++    height: 39px;
++    flex-direction: row;
++  }
++  .sheet {
++    height: 38dvh;
++  }
++  .sheet-0,
++  .sheet-10 {
++    height: 120px;
++    overflow: auto;
++  }
++  .sheet-0 .libheading,
++  .phone-file {
++    display: none;
++  }
++  .sheet-0 .sample canvas {
++    max-height: 62px;
++  }
++  .sheet-0 .presets {
++    padding: 5px 10px;
++  }
++  .zoomrow {
++    height: 34px;
++  }
++}
+ @media (prefers-reduced-motion: reduce) {
+   *,
+   *::before,
+@@ -1087,3 +1348,12 @@ svg.lucide {
+ .field-frame i[data-corner='sw'] {
+   cursor: nesw-resize;
+ }
++@media (pointer: coarse) {
++  .field-frame i {
++    width: 30px;
++    height: 30px;
++  }
++  .field-frame i::after {
++    inset: 10px;
++  }
++}
+diff --git b/tests/interaction.mjs a/tests/interaction.mjs
+index 43c4dc6..70b8378 100644
+--- b/tests/interaction.mjs
++++ a/tests/interaction.mjs
+@@ -66,12 +66,14 @@ function photo([name, make, model]) {
+   const buffer = Buffer.from(piexif.insert(piexif.dump(tags), jpeg.toString('binary')), 'binary')
+   return { name: name + '.jpg', mimeType: 'image/jpeg', buffer }
+ }
+-async function start(t, images = [photo(targets[0])]) {
++async function start(t, mobile = false, images = [photo(targets[0])]) {
+   const context = await browser.newContext({
+-    viewport: { width: 1440, height: 840 },
++    viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 840 },
+     offline: true,
+     locale: 'zh-CN',
+-    deviceScaleFactor: 1,
++    isMobile: mobile,
++    hasTouch: mobile,
++    deviceScaleFactor: mobile ? 2 : 1,
+   })
+   const p = await context.newPage()
+   p.setDefaultTimeout(6000)
+@@ -148,9 +150,10 @@ async function glyphs(p) {
+     return { make, model, lens, logo, focal, aperture, shutter, iso, date }
+   })
+ }
+-async function clickAndFocus(p, key, position = key) {
++async function clickAndFocus(p, key, mobile = false, position = key) {
+   const { x, y } = (await glyphs(p))[position]
+-  await p.mouse.click(x, y)
++  if (mobile) await p.touchscreen.tap(x, y)
++  else await p.mouse.click(x, y)
+   const id = key === 'logo' ? 'lm-logo-select' : 'lm-meta-' + key
+   await p
+     .waitForFunction(
+@@ -188,15 +191,21 @@ test('actual desktop watermark pixels focus distinct EXIF controls after collaps
+   await button(panel, '调整顺序').click()
+   await button(panel, '上移感光度').click()
+   await button(panel, '完成').click()
+-  await clickAndFocus(p, 'iso', 'shutter')
++  await clickAndFocus(p, 'iso', false, 'shutter')
+   await p.setViewportSize({ width: 1660, height: 1160 })
+   await p.locator('.actual').click()
+-  await clickAndFocus(p, 'shutter', 'iso')
++  await clickAndFocus(p, 'shutter', false, 'iso')
+   await p.locator('#lm-meta-shutter').fill('1/800')
+-  await clickAndFocus(p, 'shutter', 'iso')
++  await clickAndFocus(p, 'shutter', false, 'iso')
+   assert.equal(await p.locator('#lm-meta-shutter').inputValue(), '1/800')
+ })
+ 
++test('touching each small camera or exposure value opens its own mobile settings input', async (t) => {
++  const p = await start(t, true)
++  for (const key of ['iso', 'aperture', 'date', 'make', 'model', 'lens', 'shutter', 'focal', 'logo'])
++    await clickAndFocus(p, key, true)
++})
++
+ test('dragging a parameter moves its layer without opening the editor, then the moved layer is clickable', async (t) => {
+   const p = await start(t)
+   const { x, y } = (await glyphs(p)).iso
+@@ -228,7 +237,7 @@ async function checkBrand(p, id) {
+   await frames(p)
+ }
+ test('twelve real EXIF makes retain independent offline artwork through batch sync and PNG ZIP export', async (t) => {
+-  const p = await start(t, targets.map(photo))
++  const p = await start(t, false, targets.map(photo))
+   for (const [n, label] of [
+     [2, '显示相机信息'],
+     [3, '显示拍摄参数'],
+diff --git b/tests/smoke.mjs a/tests/smoke.mjs
+index 78d1e3e..cca416a 100644
+--- b/tests/smoke.mjs
++++ a/tests/smoke.mjs
+@@ -55,9 +55,11 @@ after(async () => {
+   await browser?.close()
+ })
+ 
+-async function openApp(t) {
++async function openApp(t, mobile = false) {
+   const context = await browser.newContext({
+-    viewport: { width: 1440, height: 960 },
++    viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 960 },
++    isMobile: mobile,
++    hasTouch: mobile,
+     deviceScaleFactor: 1,
+     acceptDownloads: true,
+     locale: 'zh-CN',
+@@ -272,6 +274,63 @@ test('drag and drop, unsupported file, ordering, selection and removal', async (
+   assert.equal(await strip.locator('.thumb').getAttribute('title'), 'Blue.jpg')
+ })
+ 
++test('phone toolbar, touch swipe, pinch, metadata editing and a real single-file download', async (t) => {
++  const p = await openApp(t, true)
++  const dialog = p.locator(modal),
++    tools = p.locator('.tools')
++  await importFiles(p, [files[0]])
++  if (await p.locator('.sheet-0').isVisible()) await title(p, '关闭模板').click()
++  const cdp = await p.context().newCDPSession(p)
++  const touch = (type, points) =>
++    cdp.send('Input.dispatchTouchEvent', {
++      type,
++      touchPoints: points.map(([x, y], id) => ({ x, y, id })),
++    })
++  const bounds = await p.locator(preview).boundingBox()
++  const x = bounds.x + bounds.width / 2,
++    y = bounds.y + bounds.height / 2
++  await touch('touchStart', [[x + 60, y]])
++  await touch('touchMove', [[x - 60, y]])
++  await touch('touchEnd', [])
++  // Chromium can suppress a synthesized tap immediately after a fast swipe.
++  // Wait for the rendered black footer and use a regular click for this action.
++  await p.waitForFunction((sel) => {
++    const c = document.querySelector(sel)
++    const pixel = c.getContext('2d').getImageData(1, c.height - 2, 1, 1).data
++    return pixel[3] === 255 && pixel[0] === 0
++  }, preview)
++  if (!(await p.locator('.sheet-0').isVisible())) await button(tools, '模板').click()
++  await p.locator('.library .chosen .sample[title="应用经典黑框"]').waitFor()
++  await title(p, '关闭模板').tap()
++  const before = parseInt(await p.locator('.zoomvalue').textContent())
++  await touch('touchStart', [
++    [x - 50, y],
++    [x + 50, y],
++  ])
++  await touch('touchMove', [
++    [x - 95, y],
++    [x + 95, y],
++  ])
++  await touch('touchEnd', [])
++  await p.waitForFunction((v) => parseInt(document.querySelector('.zoomvalue').textContent) > v, before)
++  await button(tools, '参数').click()
++  await p.locator('#lm-meta-iso').fill('800')
++  await title(p, '收起设置').tap()
++  await button(tools, '参数').tap()
++  assert.equal(await p.locator('#lm-meta-iso').inputValue(), '800')
++  await title(p, '收起设置').tap()
++  await p.locator('header .export-btn').tap()
++  await button(dialog, 'WebP').tap()
++  await field(dialog, '输出尺寸').selectOption('custom')
++  await field(dialog, '宽度').fill('540')
++  await field(dialog, '高度').fill('720')
++  const { buffer, name } = await downloadFile(p, 1)
++  assert.equal(name, 'Blue_LightMark.webp')
++  const image = await sharp(buffer).metadata()
++  assert.deepEqual([image.format, image.width, image.height], ['webp', 540, 720])
++  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
++})
++
+ test('all presets, zoom, uploaded logo storage, drawn signature and draggable layers', async (t) => {
+   const p = await openApp(t)
+   await importFiles(p, [files[0]])

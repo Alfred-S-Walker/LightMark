@@ -11,15 +11,6 @@ import {
   BookmarkPlus,
   ImagePlus,
   ChevronDown,
-  ChevronLeft,
-  Grid2X2,
-  Camera,
-  Type,
-  LayoutPanelTop,
-  Stamp,
-  Frame,
-  Palette,
-  Images,
   Check,
 } from 'lucide-react'
 import './style.css'
@@ -63,18 +54,6 @@ const blank: Settings = {
 }
 const id = 'lightmark-library-1'
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2)
-const actions = [
-  ['模板', 0, Grid2X2],
-  ['布局', 1, LayoutPanelTop],
-  ['参数', 3, Camera],
-  ['文字', 5, Type],
-  ['Logo', 4, Stamp],
-  ['边框', 7, Frame],
-  ['颜色', 8, Palette],
-  ['照片', 10, Images],
-  ['保存', 11, BookmarkPlus],
-] as const
-const mq = matchMedia('(max-width:900px), (max-height:540px) and (pointer:coarse)')
 type Modal =
   | 'save'
   | 'export'
@@ -85,7 +64,6 @@ type Modal =
   | 'import'
   | 'error'
   | 'reset'
-  | 'menu'
   | null
 type Entry = {
   before: Photo[]
@@ -119,8 +97,6 @@ function App() {
   const [current, focus] = useState(''),
     [selected, selectIds] = useState<string[]>([])
   const photo = photos.find((i) => i.id === current) || photos[0]
-  const [mobile, small] = useState(mq.matches),
-    [group, showGroup] = useState(mq.matches ? 0 : -1)
   const [modal, open] = useState<Modal>(null),
     [target, setTarget] = useState<Preset>()
   const [compare, preview] = useState(false),
@@ -136,7 +112,6 @@ function App() {
     const targetGroup = editGroup(key)
     maximize(false)
     dropdown(false)
-    if (mobile) showGroup(targetGroup === 2 ? 3 : targetGroup)
     requestEdit({ key, group: targetGroup })
   }
   const [persistError, setPersistError] = useState(false)
@@ -159,11 +134,6 @@ function App() {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#efefef' : '#141414')
   }, [settings.theme])
   useEffect(() => {
-    const fn = () => {
-      small(mq.matches)
-      showGroup(-1)
-    }
-    mq.addEventListener('change', fn)
     Promise.all([
       demos().catch((e) => {
         notify('示例照片加载失败，可直接导入本地照片')
@@ -181,7 +151,6 @@ function App() {
       if (prefs) change({ ...blank, ...prefs })
       start(true)
     })
-    return () => mq.removeEventListener('change', fn)
   }, [])
   useEffect(() => {
     if (!ready) return
@@ -325,9 +294,6 @@ function App() {
     if (style.kind === 'signature' && !style.signatureImage && !style.photographer)
       notify('请在「摄影师签名」中输入姓名、手写或上传签名')
   }
-  function swipe(d: number) {
-    choose(presets[(presets.findIndex((p) => p.id === photo.style.kind) + d + presets.length) % presets.length])
-  }
   function manage(t: Preset, a: 'copy' | 'edit' | 'delete') {
     if (a === 'copy') {
       pref({ personal: [{ ...t, id: uid(), name: t.name + ' 副本' }, ...settings.personal] })
@@ -365,7 +331,6 @@ function App() {
     update(next)
     single(next[Math.min(next.length - 1, i)]?.id || '')
     clearHistory()
-    showGroup(-1)
     close()
   }
   function move(from: string, to: string) {
@@ -395,7 +360,6 @@ function App() {
     working.current = true
     cancel.current = false
     drag(false)
-    showGroup(-1)
     maximize(false)
     dropdown(false)
     const errors: string[] = [],
@@ -468,7 +432,6 @@ function App() {
       }
       if (k === 'escape') {
         maximize(false)
-        showGroup(-1)
         dropdown(false)
         preview(false)
       }
@@ -506,8 +469,6 @@ function App() {
       notify={notify}
       assets={settings.assets}
       onAssets={(assets) => pref({ assets })}
-      mobileGroup={mobile ? group : undefined}
-      onClose={() => showGroup(-1)}
     />
   )
   const library = photo && (
@@ -518,7 +479,6 @@ function App() {
       active={selectedId}
       favorites={settings.favorites}
       recent={settings.recent}
-      mobile={mobile}
       choose={choose}
       heart={(v) =>
         pref({
@@ -528,7 +488,6 @@ function App() {
         })
       }
       manage={manage}
-      close={() => showGroup(-1)}
       save={saveCurrent}
     />
   )
@@ -544,7 +503,6 @@ function App() {
       add={importClick}
       sort={sort}
       reorder={move}
-      mobile={mobile}
     />
   )
   const theme = (
@@ -590,39 +548,31 @@ function App() {
         }}
       />
       <header className="top">
-        {mobile ? (
-          <button className="icon" title="返回" onClick={() => (group >= 0 ? showGroup(-1) : open('menu'))}>
-            <ChevronLeft size={23} />
-          </button>
-        ) : (
-          logo
-        )}
+        {logo}
         <div className="filetools">
-          {!mobile && photo && (
-            <>
-              <div className="relative filename">
-                <button title={photo.name} onClick={() => dropdown(!fileMenu)}>
-                  <span>{photo.name}</span>
-                  {photo.demo && <em>示例</em>}
-                  <ChevronDown size={14} />
-                </button>
-                {fileMenu && (
-                  <>
-                    <div className="scrim" onClick={() => dropdown(false)} />
-                    <div className="popup filelist">
-                      {photos.map((p) => (
-                        <button key={p.id} onClick={() => single(p.id)}>
-                          <img src={p.thumb} />
-                          <span>{p.name}</span>
-                          {p.id === current && <Check size={14} />}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
+          {photo && (
+            <div className="relative filename">
+              <button title={photo.name} onClick={() => dropdown(!fileMenu)}>
+                <span>{photo.name}</span>
+                {photo.demo && <em>示例</em>}
+                <ChevronDown size={14} />
+              </button>
+              {fileMenu && (
+                <>
+                  <div className="scrim" onClick={() => dropdown(false)} />
+                  <div className="popup filelist">
+                    {photos.map((p) => (
+                      <button key={p.id} onClick={() => single(p.id)}>
+                        <img src={p.thumb} />
+                        <span>{p.name}</span>
+                        {p.id === current && <Check size={14} />}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               <b className="vline" />
-            </>
+            </div>
           )}
           <button
             className="icon"
@@ -660,27 +610,21 @@ function App() {
           </button>
         </div>
         <div className="top-actions">
-          {!mobile && (
-            <>
-              {theme}
-              <b className="vline" />
-            </>
-          )}
+          {theme}
+          <b className="vline" />
           <button
-            className={mobile ? 'icon' : 'outline import-btn'}
+            className="outline import-btn"
             title="导入照片 (Ctrl+O)"
             disabled={!ready}
             onClick={importClick}
           >
             <ImagePlus />
-            {!mobile && '导入照片'}
+            导入照片
           </button>
-          {!mobile && (
-            <button className="outline save-btn" title="保存模板 (Ctrl+S)" disabled={!photo} onClick={saveCurrent}>
-              <BookmarkPlus />
-              保存模板
-            </button>
-          )}
+          <button className="outline save-btn" title="保存模板 (Ctrl+S)" disabled={!photo} onClick={saveCurrent}>
+            <BookmarkPlus />
+            保存模板
+          </button>
           <button
             className="gold export-btn"
             title="导出照片 (Ctrl+E)"
@@ -688,21 +632,14 @@ function App() {
             onClick={() => open('export')}
           >
             <Download />
-            {mobile ? '导出' : '导出照片'}
+            导出照片
           </button>
         </div>
       </header>
       {photo ? (
         <div className="workspace">
-          {!mobile && library}
+          {library}
           <div className="middle">
-            {mobile && (
-              <button className="phone-file" onClick={() => showGroup(group === 10 ? -1 : 10)} title="切换照片">
-                <span>{photo.name}</span>
-                {photo.demo && <em>示例</em>}
-                <ChevronDown size={13} />
-              </button>
-            )}
             <Stage
               key={current}
               photo={photo}
@@ -712,33 +649,12 @@ function App() {
               patch={edit}
               onEdit={editWatermark}
               notify={notify}
-              mobile={mobile}
-              onSwipe={swipe}
               sel={selEl}
               onPick={setSelEl}
             />
-            {!mobile && strip}
-            {mobile && group >= 0 && (
-              <div className={'sheet sheet-' + group}>
-                {group === 0 ? library : group === 10 ? strip : inspector}
-              </div>
-            )}
-            {mobile && (
-              <nav className="tools">
-                {actions.map(([name, i, Icon]) => (
-                  <button
-                    key={i}
-                    className={group === i ? 'accented' : ''}
-                    onClick={() => (i === 11 ? saveCurrent() : showGroup(group === i ? -1 : i))}
-                  >
-                    <Icon size={20} />
-                    {name}
-                  </button>
-                ))}
-              </nav>
-            )}
+            {strip}
           </div>
-          {!mobile && <div className="inspector-wrap">{inspector}</div>}
+          <div className="inspector-wrap">{inspector}</div>
         </div>
       ) : ready ? (
         <Empty open={importClick} />
@@ -850,7 +766,7 @@ function App() {
           </footer>
         </Dialog>
       )}
-      {(modal === 'about' || modal === 'menu') && (
+      {modal === 'about' && (
         <Dialog title="光印 LightMark" onClose={close}>
           <div className="about">
             <Brand />
@@ -861,11 +777,9 @@ function App() {
             <p className="note">
               内置示例使用 AI 生成的图像及演示参数。导入本地文件后，只读取照片本身的 EXIF。拍摄地点默认隐藏。
             </p>
-            {!mobile && (
-              <p className="note">
-                按住空格查看原图，按 F 全屏。用方向键切换照片，拖动水印可调整位置，拖动四角可等比缩放。点按水印文字选中，按 Esc 隐藏。按 Ctrl 或 Shift 多选照片。
-              </p>
-            )}
+            <p className="note">
+              按住空格查看原图，按 F 全屏。用方向键切换照片，拖动水印可调整位置，拖动四角可等比缩放。点按水印文字选中，按 Esc 隐藏。按 Ctrl 或 Shift 多选照片。
+            </p>
             <footer>
               {theme}
               {!!samples.length && !photos.length && (

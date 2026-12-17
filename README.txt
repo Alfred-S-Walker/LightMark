@@ -29,19 +29,12 @@
 分辨率上限由设备和浏览器决定。遇到内存或编码错误请减小输出长边或分批处理。当前每个 ZIP 小于 4 GB，WebP 单边不超过 16383 像素。浏览器无 WebP 编码器时请选用 JPG 或 PNG。
 标识 PNG 最大 16 MB，SVG 最大 4 MB。SVG 使用白名单清理并转为位图，复杂样式表、引用或嵌入图像请先转为透明 PNG。字体使用本机字体，跨设备的字形可能略有差异。
 
-四  快捷键与触控
+四  快捷键
 
 滚轮缩放，拖动画面移动，双击切换实际大小和适应窗口。按住空格或“原图”对比。0 适应窗口，1 实际大小，F 进入或退出全屏预览，Esc 隐藏选中的水印文字，未选中时收起。
 左右方向键切换照片，Delete 从胶片条移除。Ctrl 或 Command 加 Z 撤销，加 Shift 和 Z 重做。Ctrl 或 Command 加 A 全选，O 导入，S 保存模板，E 导出。
-手机底部工具可左右滑动，点按后展开面板。点文件名切换照片。适应窗口时横滑画面切换模板，双指缩放，放大后单指拖动。左上角返回可收起面板，或进入应用信息及主题设置。
 
-五  在手机浏览器中使用
-
-若设备的文件预览器无法执行本地 HTML，可在同一可信 Wi-Fi 下用电脑提供页面。电脑需有 Node.js。打开项目目录，执行 node mobile.mjs，再在手机上打开终端显示的电脑局域网地址。无需安装项目依赖。
-这个可选入口只允许读取打包后的页面，不提供文件上传或目录浏览，照片在打开页面的设备上处理。按 Ctrl+C 停止。不要将该端口暴露到公网。
-移动端验证使用 Chromium 触控模拟，未在 iPhone 真机或 Safari 确认。浏览器可能要求允许下载或另存到“文件”。
-
-六  源码与验证
+五  源码与验证
 
 技术栈为 React、TypeScript、Vite、Tailwind CSS、Canvas、exifr、JSZip 及 IndexedDB。运行时依赖声明见 package.json，许可证见 THIRD-PARTY-NOTICES.txt。
 开发环境使用 Node.js 24 和 npm。首次安装依赖需要访问 npm 仓库。以下命令在项目目录执行。
@@ -53,5 +46,6 @@ npm test
 
 npm run dev 仅在本机启动 Vite。npm run build 先执行类型检查，再生成 dist/index.html。正式版本的内容安全策略限制联网。npm test 使用本机的 Chrome 或 Edge，必要时可设置 CHROME_PATH 指向浏览器可执行文件。
 tests/media.mjs 验证真实二进制 EXIF、八种方向、无 EXIF、八套模板像素一致性、SVG 安全、25 MP 导出、成品尺寸、GPS 清除、ZIP 完整性和失败处理。
-tests/smoke.mjs 从本地 HTML 驱动实际交互，覆盖导入、编辑、批量同步、模板持久化、手势、图片与 ZIP 下载、高分辨率局部显示和原图对齐。
+tests/smoke.mjs 从本地 HTML 驱动实际交互，覆盖导入、编辑、批量同步、模板持久化、图片与 ZIP 下载、高分辨率局部显示和原图对齐。
 src/media.ts 负责本地解码，src/render.ts 统一模板、预览和导出的几何计算。src/export.ts 串行处理原图并打包。示例图来源和生成提示保存在 src/assets/来源与生成提示.txt。
+手机版代码已从应用中移除，删除前的完整源码和恢复方法见 backup/mobile/README.md。

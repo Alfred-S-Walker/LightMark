@@ -66,14 +66,12 @@ function photo([name, make, model]) {
   const buffer = Buffer.from(piexif.insert(piexif.dump(tags), jpeg.toString('binary')), 'binary')
   return { name: name + '.jpg', mimeType: 'image/jpeg', buffer }
 }
-async function start(t, mobile = false, images = [photo(targets[0])]) {
+async function start(t, images = [photo(targets[0])]) {
   const context = await browser.newContext({
-    viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 840 },
+    viewport: { width: 1440, height: 840 },
     offline: true,
     locale: 'zh-CN',
-    isMobile: mobile,
-    hasTouch: mobile,
-    deviceScaleFactor: mobile ? 2 : 1,
+    deviceScaleFactor: 1,
   })
   const p = await context.newPage()
   p.setDefaultTimeout(6000)
@@ -150,10 +148,9 @@ async function glyphs(p) {
     return { make, model, lens, logo, focal, aperture, shutter, iso, date }
   })
 }
-async function clickAndFocus(p, key, mobile = false, position = key) {
+async function clickAndFocus(p, key, position = key) {
   const { x, y } = (await glyphs(p))[position]
-  if (mobile) await p.touchscreen.tap(x, y)
-  else await p.mouse.click(x, y)
+  await p.mouse.click(x, y)
   const id = key === 'logo' ? 'lm-logo-select' : 'lm-meta-' + key
   await p
     .waitForFunction(
@@ -191,19 +188,13 @@ test('actual desktop watermark pixels focus distinct EXIF controls after collaps
   await button(panel, '调整顺序').click()
   await button(panel, '上移感光度').click()
   await button(panel, '完成').click()
-  await clickAndFocus(p, 'iso', false, 'shutter')
+  await clickAndFocus(p, 'iso', 'shutter')
   await p.setViewportSize({ width: 1660, height: 1160 })
   await p.locator('.actual').click()
-  await clickAndFocus(p, 'shutter', false, 'iso')
+  await clickAndFocus(p, 'shutter', 'iso')
   await p.locator('#lm-meta-shutter').fill('1/800')
-  await clickAndFocus(p, 'shutter', false, 'iso')
+  await clickAndFocus(p, 'shutter', 'iso')
   assert.equal(await p.locator('#lm-meta-shutter').inputValue(), '1/800')
-})
-
-test('touching each small camera or exposure value opens its own mobile settings input', async (t) => {
-  const p = await start(t, true)
-  for (const key of ['iso', 'aperture', 'date', 'make', 'model', 'lens', 'shutter', 'focal', 'logo'])
-    await clickAndFocus(p, key, true)
 })
 
 test('dragging a parameter moves its layer without opening the editor, then the moved layer is clickable', async (t) => {
@@ -237,7 +228,7 @@ async function checkBrand(p, id) {
   await frames(p)
 }
 test('twelve real EXIF makes retain independent offline artwork through batch sync and PNG ZIP export', async (t) => {
-  const p = await start(t, false, targets.map(photo))
+  const p = await start(t, targets.map(photo))
   for (const [n, label] of [
     [2, '显示相机信息'],
     [3, '显示拍摄参数'],

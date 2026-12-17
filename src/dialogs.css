@@ -7,7 +7,7 @@ dialog.modal {
   width: min(444px, calc(100vw - 32px));
   min-width: 0;
   max-width: none;
-  max-height: calc(100dvh - 44px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 44px);
   margin: auto;
   padding: 0;
   overflow-x: hidden;
@@ -448,95 +448,6 @@ dialog.modal::backdrop {
 .modal .about .theme {
   margin-right: auto;
 }
-@media (max-width: 740px) {
-  dialog.modal,
-  dialog.modal.wide {
-    --gutter: 18px;
-    --field-h: 39px;
-    width: min(475px, calc(100vw - 22px));
-    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  }
-  .modal .dialoghead {
-    min-height: 52px;
-    margin-bottom: 15px;
-  }
-  .modal .dialoghead .icon {
-    width: 38px;
-    height: 38px;
-  }
-  .modal .dialoghead h2 {
-    font-size: 16px;
-  }
-  .modal .exportgrid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-  .modal .outlook {
-    padding: 12px;
-    gap: 2px;
-  }
-  .modal .proof {
-    flex: none;
-    min-height: 0;
-    height: clamp(95px, 19dvh, 190px);
-    margin-bottom: 5px;
-  }
-  .modal .outlook small {
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    overflow: hidden;
-  }
-  .modal .out-opts {
-    gap: 10px;
-  }
-  .modal .out-opts > label {
-    grid-template-columns: 4.5em minmax(0, 1fr);
-    gap: 7px;
-  }
-  .modal .out-opts > input,
-  .modal .tokens {
-    margin-top: 0;
-  }
-  .modal .tokens button {
-    padding: 0 7px;
-    height: 31px;
-  }
-  .modal .duo {
-    gap: 5px;
-  }
-  .modal footer {
-    margin-top: 16px;
-    padding-block: 12px;
-    gap: 8px;
-  }
-  .modal footer :is(.outline, .gold) {
-    height: 38px;
-    min-width: 68px;
-    padding-inline: 13px;
-  }
-  .modal .privacy {
-    flex-basis: 100%;
-    justify-content: center;
-    font-size: 12px;
-    gap: 5px;
-  }
-  .modal .checkrow,
-  .modal .fixeditems label {
-    min-height: 32px;
-  }
-  .modal input[type='checkbox'] {
-    width: 17px;
-    height: 17px;
-  }
-  .modal .about h2 {
-    font-size: 16px;
-  }
-}
-@media (pointer: coarse) {
-  .modal input:not([type='range'], [type='checkbox']) {
-    font-size: 16px;
-  }
-}
 @media (max-height: 520px) {
   .modal .dialoghead,
   .modal footer {
@@ -552,26 +463,5 @@ dialog.modal::backdrop {
   .modal footer {
     padding-block: 10px;
     margin-top: 14px;
-  }
-}
-@media (max-width: 360px) {
-  dialog.modal,
-  dialog.modal.wide {
-    --gutter: 13px;
-  }
-  .modal .tokens {
-    gap: 4px;
-  }
-  .modal .tokens button {
-    padding-inline: 5px;
-  }
-  .modal .out-opts > label {
-    font-size: 13px;
-  }
-  .modal .privacy {
-    font-size: 12px;
-  }
-  .modal .about h2 {
-    font-size: 15px;
   }
 }

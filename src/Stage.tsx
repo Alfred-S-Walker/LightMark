@@ -30,7 +30,7 @@ export function Print({ photo, size, edge = 460 }: { photo: Photo; size?: Output
   return <canvas ref={ref} aria-label="水印缩略图" />
 }
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+const threshold = 4 // screen pixels before a press counts as a drag
 
 type SelRect = { x: number; y: number; w: number; h: number } // center and size as fractions of the canvas
 const rect = ({ x, y, w, h }: Point & { w: number; h: number }): SelRect => ({ x, y, w, h })
@@ -62,13 +62,11 @@ type Props = {
   onFull: () => void
   patch: (s: Partial<Style>, key?: string) => void
   notify: (s: string) => void
-  mobile: boolean
-  onSwipe: (d: number) => void
   onEdit: (key: EditKey) => void
   sel?: Sel
   onPick: (sel?: Sel) => void
 }
-export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onSwipe, onEdit, sel, onPick }: Props) {
+export function Stage({ photo, compare, full, onFull, patch, notify, onEdit, sel, onPick }: Props) {
   const area = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     detail = useRef<HTMLCanvasElement>(null)
@@ -85,9 +83,9 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
   const [selBox, setSelBox] = useState<{ target?: SelRect; frame?: SelRect }>({})
   const selRef = useRef<Sel | undefined>(undefined)
   selRef.current = sel
-  const pendingTap = useRef<EditKey | undefined>(undefined)
+  // One pointer drives a gesture: panning, dragging a layer or resizing from a corner handle.
+  const pointer = useRef<number | undefined>(undefined)
   const hits = useRef<Hit[]>([]),
-    points = useRef(new Map<number, Point>()),
     start = useRef({
       x: 0,
       y: 0,
@@ -97,7 +95,6 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
       target: undefined as EditTarget | undefined,
       moved: false,
       at: 0,
-      pinch: 0,
       zoom: 1,
       corner: undefined as Corner | undefined,
       size: 100,
@@ -105,11 +102,8 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
     })
   const composed = dimensions(photo)
   const size = compare ? { width: photo.width, height: photo.height } : composed
-  const pad = mobile ? 26 : Math.max(48, Math.min(94, box.w * 0.105))
-  const fit = Math.max(
-    0.001,
-    Math.min((box.w - pad) / composed.width, (box.h - (mobile ? 22 : 46)) / composed.height),
-  )
+  const pad = Math.max(48, Math.min(94, box.w * 0.105))
+  const fit = Math.max(0.001, Math.min((box.w - pad) / composed.width, (box.h - 46) / composed.height))
   const factor = zoom ?? fit
   const offset = compare ? sourceOffset(photo) : { x: 0, y: 0 }
   const shiftX = pan.x + offset.x * factor,
@@ -282,7 +276,7 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
     const r = canvas.current!.getBoundingClientRect(),
       x = (e.clientX - r.left) / r.width,
       y = (e.clientY - r.top) / r.height
-    const padding = e.pointerType === 'touch' ? 10 : 5
+    const padding = 5
     // Compare distances in screen pixels, keeping the individual values on a
     // shared line clickable even in a narrow portrait preview.
     let result: HitResult | undefined
@@ -307,32 +301,28 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
     }
     return result
   }
-  const threshold = (e: PE) => (e.pointerType === 'touch' ? 8 : 4)
   function down(e: PE<HTMLDivElement>) {
     if (e.button !== 0) return
-    pendingTap.current = undefined
     setMenu(false)
     setHover(undefined)
     e.currentTarget.setPointerCapture(e.pointerId)
-    const pt = { x: e.clientX, y: e.clientY }
-    points.current.set(e.pointerId, pt)
-    const ps = [...points.current.values()],
-      pick = selRef.current,
-      under = ps.length === 1 ? hit(e) : undefined
+    pointer.current = e.pointerId
+    const pick = selRef.current,
+      under = hit(e)
     // A corner handle resizes the selected layer. A tap still reaches the word beneath it.
-    const corner = ps.length === 1 && pick ? handle(e) : undefined
+    const corner = pick ? handle(e) : undefined
     const zone = pick && corner ? hits.current.find((z) => z.layer === pick.layer) : undefined
     const h = zone ?? under?.layer
     const r = zone ? canvas.current!.getBoundingClientRect() : undefined
     start.current = {
-      ...pt,
+      x: e.clientX,
+      y: e.clientY,
       at: performance.now(),
       pan,
       hit: h,
       under,
       target: under?.target,
-      moved: ps.length > 1,
-      pinch: ps.length > 1 ? Math.max(1, distance(ps[0], ps[1])) : 0,
+      moved: false,
       zoom: factor,
       corner: zone && corner,
       size: h ? (photo.style.sizes?.[h.layer] ?? 100) : 100,
@@ -352,23 +342,17 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
     }
   }
   function move(e: PE<HTMLDivElement>) {
-    if (!points.current.has(e.pointerId)) {
+    if (pointer.current !== e.pointerId) {
       const zone = hit(e)
-      setHover(e.pointerType === 'touch' ? undefined : zone?.target)
+      setHover(zone?.target)
       e.currentTarget.style.cursor = zone?.target ? 'pointer' : zone ? 'move' : 'grab'
       return
     }
-    points.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     const a = start.current,
-      ps = [...points.current.values()],
       dx = e.clientX - a.x,
       dy = e.clientY - a.y,
       h = a.hit
-    if (ps.length > 1) {
-      magnify((a.zoom * distance(ps[0], ps[1])) / Math.max(1, a.pinch))
-      return
-    }
-    if (a.pinch || (!a.moved && Math.hypot(dx, dy) < threshold(e))) return
+    if (!a.moved && Math.hypot(dx, dy) < threshold) return
     a.moved = true
     if (a.corner && h && a.box) {
       // The opposite corner stays fixed. The layer scales with the pointer's distance from it.
@@ -400,50 +384,31 @@ export function Stage({ photo, compare, full, onFull, patch, notify, mobile, onS
       y = sy ? 0.5 : clamp(y, Math.min(0.5, h.h / 2), Math.max(0.5, 1 - h.h / 2))
       setSnap({ x: sx, y: sy })
       patch({ positions: { ...photo.style.positions, [h.layer]: { x, y } } }, 'drag' + a.at)
-    } else if (!mobile || zoom) setPan(capPan({ x: a.pan.x + dx, y: a.pan.y + dy }, factor))
+    } else setPan(capPan({ x: a.pan.x + dx, y: a.pan.y + dy }, factor))
   }
   function release(e: PE) {
-    if (!points.current.delete(e.pointerId)) return
+    if (pointer.current !== e.pointerId) return
+    pointer.current = undefined
     const a = start.current,
       dx = e.clientX - a.x,
       dy = e.clientY - a.y
-    if (!points.current.size) {
-      const tap = !a.moved && !a.pinch && e.type === 'pointerup' && Math.hypot(dx, dy) < threshold(e)
-      if (tap && !compare && a.target) {
-        // A touch browser synthesizes a click after pointerup. Opening the
-        // mobile sheet earlier would send that click to the newly moved controls.
-        pendingTap.current = a.target.key
-        // A tap on a corner handle selects the word beneath it like any other tap.
-        if (a.corner && a.under) {
-          onPick({ layer: a.under.layer.layer, key: a.target.key })
-          setSelBox({ frame: rect(a.under.layer), target: rect(a.target) })
-        }
+    if (!a.moved && e.type === 'pointerup' && Math.hypot(dx, dy) < threshold && !compare && a.target) {
+      // A tap on a corner handle selects the word beneath it like any other tap.
+      if (a.corner && a.under) {
+        onPick({ layer: a.under.layer.layer, key: a.target.key })
+        setSelBox({ frame: rect(a.under.layer), target: rect(a.target) })
       }
-      if (
-        mobile &&
-        !zoom &&
-        !a.hit &&
-        !a.pinch &&
-        Math.abs(dx) > 55 &&
-        Math.abs(dx) > 2 * Math.abs(dy) &&
-        e.type === 'pointerup'
-      )
-        onSwipe(dx < 0 ? 1 : -1)
-      setMoving('')
-      setResize(undefined)
-      setSnap({ x: false, y: false })
+      onEdit(a.target.key)
     }
+    setMoving('')
+    setResize(undefined)
+    setSnap({ x: false, y: false })
   }
   return (
     <section className={'stage' + (full ? ' full' : '')}>
       <div
         className="viewport"
         ref={area}
-        onClick={() => {
-          const key = pendingTap.current
-          pendingTap.current = undefined
-          if (key) onEdit(key)
-        }}
         onDoubleClick={() => {
           if (!start.current.hit) zoom ? reset() : magnify(1)
         }}
